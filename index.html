@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    
+    <?!= include('css'); ?>
+  </head>
+  <body class="text-gray-900 font-sans antialiased h-screen flex flex-col overflow-hidden bg-ios-bg" onload="initHomeHeader()">
+
+    <input type="file" id="fileInput" accept="image/*" class="hidden" onchange="handleFileSelect(this)">
+
+    <div id="loader" class="hidden fixed inset-0 z-[100] bg-black/30 backdrop-blur-sm flex justify-center items-center">
+        <div class="bg-white p-5 rounded-2xl shadow-xl flex flex-col items-center animate-bounce">
+            <div class="w-10 h-10 border-4 border-ios-red border-t-transparent rounded-full animate-spin"></div>
+        </div>
+    </div>
+
+    <main class="flex-1 overflow-y-auto no-scrollbar p-4 pb-24 w-full max-w-md mx-auto pt-10">
+      
+      <div id="homeSection" class="view-section animate-fade-in h-full flex flex-col justify-center">
+        <div id="searchArea" class="w-full flex flex-col items-center text-center p-4">
+            <div id="homeHeaderDisplay" class="font-extrabold text-5xl tracking-tight text-gray-900 mb-8 scale-110 leading-tight transition-all duration-300">
+            </div>
+            
+            <div class="w-full relative mb-4 shadow-lg rounded-xl z-20">
+                <input type="number" id="visitorCardId" onkeydown="if(event.key === 'Enter') { this.blur(); handleVisitorAction(); }" class="w-full h-16 pl-6 pr-28 bg-white border-0 rounded-xl text-xl font-bold text-gray-800 focus:outline-none focus:ring-4 focus:ring-ios-red/20 transition shadow-sm placeholder-gray-300" placeholder="เลขบัตร Visitor...">
+                <div class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                    <button onclick="startQrScanner()" class="w-12 h-12 rounded-lg bg-gray-900 text-white shadow-md hover:bg-black active:scale-95 flex items-center justify-center transition"><i class="fas fa-qrcode text-lg"></i></button>
+                    <button onclick="handleVisitorAction()" class="w-12 h-12 rounded-lg bg-ios-red text-white shadow-md hover:bg-red-600 active:scale-95 flex items-center justify-center transition"><i class="fas fa-search text-lg"></i></button>
+               </div>
+            </div>
+        </div>
+
+        <div id="homeTempStatusContainer" class="w-full px-4 hidden pb-4"></div>
+
+        <div id="entryFormArea" class="hidden bg-white rounded-3xl shadow-lg border border-gray-100 p-6 mt-4 relative">
+            <button onclick="resetHome()" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
+            <h2 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2"><i class="fas fa-arrow-right text-green-500"></i> บันทึกรถเข้า</h2>
+            <div class="space-y-4">
+                <div><label class="block text-xs font-bold text-gray-400 mb-1">เลขบัตร</label><input type="text" id="entryCardIdDisplay" readonly class="w-full h-10 bg-gray-100 rounded-lg px-3 text-gray-500 font-bold border-none"></div>
+                <div><label class="block text-xs font-bold text-gray-400 mb-1">เลขห้อง / ผู้ติดต่อ <span class="text-red-500">*</span></label><input type="number" id="entryRoomNo" onkeydown="if(event.key === 'Enter') { this.blur(); openCamera('plate'); }" class="w-full h-12 bg-white border border-gray-200 rounded-lg px-3 text-lg font-bold text-gray-800 focus:ring-2 focus:ring-green-500/20 focus:border-green-500 outline-none" placeholder="เช่น 1204"></div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-400 mb-1">รูปทะเบียนรถ</label>
+                    <div id="plateImageContainer" onclick="openCamera('plate')" class="w-full h-32 bg-gray-50 border-2 border-dashed border-gray-200 rounded-xl flex flex-col items-center justify-center cursor-pointer hover:bg-gray-100 transition relative overflow-hidden">
+                        <div id="platePlaceholder" class="flex flex-col items-center"><i class="fas fa-camera text-2xl text-gray-300 mb-1"></i><span class="text-xs text-gray-400">กดเพื่อถ่ายรูป</span></div>
+                        <img id="platePreview" class="hidden absolute inset-0 w-full h-full object-cover">
+                    </div>
+                </div>
+                <button onclick="submitEntry()" class="w-full h-12 bg-green-500 text-white font-bold rounded-xl shadow hover:bg-green-600 active:scale-95 transition mt-2">ยืนยันการเข้า</button>
+            </div>
+        </div>
+      </div>
+
+      <div id="appSection" class="hidden view-section animate-fade-in h-full flex flex-col">
+          
+          <div id="appMenuPage" class="flex-1 flex flex-col p-2">
+               <div class="mb-2 mt-2">
+                 <div class="bg-white p-1 rounded-xl border border-gray-200 flex shadow-sm">
+                     <input type="text" id="quickSearchInput" onkeydown="if(event.key === 'Enter') { this.blur(); handleQuickSearch(); }" class="flex-1 bg-transparent h-10 pl-3 text-sm text-gray-700 placeholder-gray-400 outline-none" placeholder="ค้นหาทะเบียน หรือ ห้อง (ด่วน)...">
+                     <button onclick="handleQuickSearch()" class="bg-blue-500 text-white w-10 h-10 rounded-lg flex items-center justify-center shadow-md hover:bg-blue-600 transition"><i class="fas fa-search"></i></button>
+                 </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-4 mt-2">
+                  <div onclick="openAppSubPage('history')" class="bg-white p-5 rounded-3xl shadow-sm border border-gray-100 flex flex-col items-center justify-center gap-3 active:scale-95 transition cursor-pointer h-40"><div class="w-14 h-14 rounded-2xl bg-red-50 flex items-center justify-center text-ios-red"><i class="fas fa-history text-2xl"></i></div><span class="font-bold text-gray-700 text-sm">ประวัติ Visitor</span></div>
+                  <div onclick="openAppSubPage('temp')" class="bg-white p-5 rounded-3xl shadow-sm border border-gray-100 flex flex-col items-center justify-center gap-3 active:scale-95 transition cursor-pointer h-40"><div class="w-14 h-14 rounded-2xl bg-red-50 flex items-center justify-center text-ios-red"><i class="fas fa-clock text-2xl"></i></div><span class="font-bold text-gray-700 text-sm">จอดชั่วคราว</span></div>
+                  <div onclick="openAppSubPage('license')" class="bg-white p-5 rounded-3xl shadow-sm border border-gray-100 flex flex-col items-center justify-center gap-3 active:scale-95 transition cursor-pointer h-40"><div class="w-14 h-14 rounded-2xl bg-red-50 flex items-center justify-center text-ios-red"><i class="fas fa-car-side text-2xl"></i></div><span class="font-bold text-gray-700 text-sm">ทะเบียนรถ</span></div>
+                  <div onclick="openAppSubPage('owner')" class="bg-white p-5 rounded-3xl shadow-sm border border-gray-100 flex flex-col items-center justify-center gap-3 active:scale-95 transition cursor-pointer h-40"><div class="w-14 h-14 rounded-2xl bg-red-50 flex items-center justify-center text-ios-red"><i class="fas fa-user-friends text-2xl"></i></div><span class="font-bold text-gray-700 text-sm">รายชื่อเจ้าของ</span></div>
+                  
+                  <div onclick="openAiMode()" class="bg-white p-5 rounded-3xl shadow-sm border border-gray-100 flex flex-col items-center justify-center gap-3 active:scale-95 transition cursor-pointer h-40 col-span-2">
+                      <div class="w-14 h-14 rounded-2xl bg-gray-900 flex items-center justify-center text-white shadow-md">
+                          <i class="fas fa-dragon text-2xl"></i>
+                      </div>
+                      <span class="font-bold text-gray-700 text-sm">โหมด AI</span>
+                  </div>
+              </div>
+          </div>
+
+           <div id="visitorHistoryPage" class="hidden flex-1 flex flex-col h-full bg-ios-bg">
+              <div class="flex items-center justify-between mb-4 mt-2 px-2">
+                  <div class="flex items-center gap-2"><button onclick="openAppSubPage('menu')" class="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center text-gray-600 hover:bg-gray-50 transition"><i class="fas fa-chevron-left"></i></button><h2 class="text-xl font-bold text-gray-900">ประวัติ <span class="text-ios-red">V</span>isitor</h2></div>
+              </div>
+              <div id="historyListContainer" class="flex-1 overflow-y-auto pb-20 px-2"></div>
+          </div>
+
+          <div id="tempParkingPage" class="hidden flex-1 flex flex-col h-full bg-ios-bg">
+              <div class="flex justify-between items-center mb-4 mt-2 px-2">
+                  <div class="flex items-center gap-3"><button onclick="openAppSubPage('menu')" class="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center text-gray-600 hover:bg-gray-50 transition"><i class="fas fa-chevron-left"></i></button><h2 class="text-xl font-bold text-gray-900">จอดชั่วคราว</h2></div>
+                  <button onclick="openAddTempModal()" class="w-10 h-10 rounded-full bg-ios-red text-white shadow hover:bg-red-600 active:scale-90 transition flex items-center justify-center"><i class="fas fa-plus"></i></button>
+              </div>
+              <div class="flex bg-white rounded-xl shadow-sm mb-4 mx-2 overflow-hidden">
+                 <div id="tabTempActive" onclick="switchTempTab('active')" class="flex-1 py-3 text-center text-sm font-bold text-ios-red border-b-4 border-ios-red bg-white transition cursor-pointer">กำลังดำเนินการ</div>
+                 <div id="tabTempHistory" onclick="switchTempTab('history')" class="flex-1 py-3 text-center text-sm font-medium text-gray-400 border-b border-gray-100 hover:text-gray-600 bg-white transition cursor-pointer">ประวัติ</div>
+              </div>
+              <div class="relative mb-4 mx-2">
+                 <input type="text" id="tempSearchInput" onkeyup="renderTempList()" class="w-full bg-white h-12 pl-10 pr-4 rounded-xl border-none shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-gray-100 text-gray-600 placeholder-gray-400" placeholder="ค้นหาห้องหรือทะเบียน...">
+                 <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+              </div>
+              <div id="tempListContainer" class="flex-1 overflow-y-auto pb-20 px-2"></div>
+          </div>
+          
+          <div id="licensePlatePage" class="hidden flex-1 flex flex-col h-full bg-ios-bg">
+              <div class="flex justify-between items-center mb-4 mt-2 px-2">
+                  <div class="flex items-center gap-3"><button onclick="openAppSubPage('menu')" class="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center text-gray-600 hover:bg-gray-50 transition"><i class="fas fa-chevron-left"></i></button><h2 class="text-xl font-bold text-gray-900">ทะเบียนรถ</h2></div>
+                  <button onclick="openAddLicenseModal()" class="w-10 h-10 rounded-full bg-ios-red text-white shadow hover:bg-red-600 active:scale-90 transition flex items-center justify-center"><i class="fas fa-plus"></i></button>
+              </div>
+              
+              <div class="relative mb-4 mx-2">
+                 <input type="text" id="licenseSearchInput" onkeyup="renderLicenseList()" class="w-full bg-white h-12 pl-10 pr-4 rounded-xl border-none shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-gray-100 text-gray-600 placeholder-gray-400" placeholder="ค้นหาทะเบียน, ห้อง, ชื่อ...">
+                 <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+              </div>
+
+              <div id="licenseListContainer" class="flex-1 overflow-y-auto pb-20 px-2"></div>
+          </div>
+
+          <div id="ownerListPage" class="hidden flex-1 flex flex-col h-full bg-ios-bg">
+              <div class="flex justify-between items-center mb-4 mt-2 px-2">
+                  <div class="flex items-center gap-3"><button onclick="openAppSubPage('menu')" class="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center text-gray-600 hover:bg-gray-50 transition"><i class="fas fa-chevron-left"></i></button><h2 class="text-xl font-bold text-gray-900">รายชื่อเจ้าของ</h2></div>
+                  <button onclick="openAddOwnerModal()" class="w-10 h-10 rounded-full bg-ios-red text-white shadow hover:bg-red-600 active:scale-90 transition flex items-center justify-center"><i class="fas fa-plus"></i></button>
+              </div>
+              
+              <div class="relative mb-4 mx-2">
+                 <input type="text" id="ownerSearchInput" onkeyup="renderOwnerList()" class="w-full bg-white h-12 pl-10 pr-4 rounded-xl border-none shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-gray-100 text-gray-600 placeholder-gray-400" placeholder="ค้นหาห้อง, ชื่อ...">
+                 <i class="fas fa-search absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+              </div>
+
+              <div id="ownerListContainer" class="flex-1 overflow-y-auto pb-20 px-2"></div>
+          </div>
+
+          <div id="aiModePage" class="hidden flex-1 flex flex-col h-full bg-ios-bg">
+              
+              <div id="aiMenuSubPage" class="flex-1 flex flex-col">
+                  <div class="flex items-center justify-between mb-4 mt-2 px-2">
+                      <div class="flex items-center gap-3">
+                          <button onclick="openAppSubPage('menu')" class="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center text-gray-600 hover:bg-gray-50 transition">
+                              <i class="fas fa-chevron-left"></i>
+                          </button>
+                          <h2 class="text-xl font-bold text-gray-900">AI Mode</h2>
+                      </div>
+                  </div>
+                  
+                  <div class="p-2 grid grid-cols-2 gap-4">
+                      <div onclick="goToAiAccounting()" class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center justify-center gap-3 active:scale-95 transition cursor-pointer h-32">
+                          <div class="w-12 h-12 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600">
+                              <i class="fas fa-file-invoice-dollar text-xl"></i>
+                          </div>
+                          <span class="font-bold text-gray-700 text-sm">ตรวจสอบบัญชี</span>
+                      </div>
+                      
+                      <div class="bg-gray-50 p-4 rounded-2xl border border-gray-100 border-dashed flex flex-col items-center justify-center gap-3 opacity-50 h-32">
+                          <i class="fas fa-plus text-gray-300 text-xl"></i>
+                          <span class="text-xs text-gray-400">Coming Soon</span>
+                      </div>
+                  </div>
+              </div>
+
+              <div id="aiAccountingSubPage" class="hidden flex-1 flex flex-col">
+                  <div class="flex items-center justify-between mb-4 mt-2 px-2">
+                      <div class="flex items-center gap-3">
+                          <button onclick="backFromAiAccounting()" class="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center text-gray-600 hover:bg-gray-50 transition">
+                              <i class="fas fa-chevron-left"></i>
+                          </button>
+                          <h2 class="text-xl font-bold text-gray-900">ตรวจสอบบัญชี</h2>
+                      </div>
+                  </div>
+
+                  <div class="bg-white mx-2 p-4 rounded-xl shadow-sm border border-gray-100 mb-4">
+                      <div class="grid grid-cols-2 gap-3 mb-3">
+                          <div>
+                              <label class="text-xs text-gray-400 block mb-1">ตั้งแต่วันที่</label>
+                              <input type="date" id="accStartDate" class="w-full h-10 bg-gray-50 border border-gray-200 rounded-lg px-2 text-sm">
+                          </div>
+                          <div>
+                              <label class="text-xs text-gray-400 block mb-1">ถึงวันที่</label>
+                              <input type="date" id="accEndDate" class="w-full h-10 bg-gray-50 border border-gray-200 rounded-lg px-2 text-sm">
+                          </div>
+                      </div>
+                      <button onclick="handleCheckAccounting()" class="w-full h-10 bg-blue-600 text-white font-bold rounded-lg shadow hover:bg-blue-700 transition">
+                          <i class="fas fa-search mr-2"></i> ค้นหาข้อมูล
+                      </button>
+                  </div>
+
+                  <div id="accResultArea" class="hidden flex-1 flex flex-col px-2 pb-20 overflow-hidden">
+                      <div class="grid grid-cols-2 gap-3 mb-4 flex-none">
+                          <div class="bg-white p-4 rounded-xl border border-gray-100 shadow-sm text-center">
+                              <span class="text-xs text-gray-400 block">รถทั้งหมด</span>
+                              <span id="accTotalCars" class="text-2xl font-bold text-gray-800">0</span>
+                              <span class="text-xs text-gray-400">คัน</span>
+                          </div>
+                          <div class="bg-white p-4 rounded-xl border border-gray-100 shadow-sm text-center">
+                              <span class="text-xs text-gray-400 block">รายรับรวม</span>
+                              <span id="accTotalPrice" class="text-2xl font-bold text-green-600">0</span>
+                              <span class="text-xs text-gray-400">บาท</span>
+                          </div>
+                      </div>
+                      <div class="flex justify-end mb-2 flex-none">
+                          <button onclick="printAccountingReport()" class="bg-gray-800 text-white px-4 py-1.5 rounded-lg text-sm font-bold shadow hover:bg-black transition">
+                              <i class="fas fa-print mr-1"></i> พิมพ์รายงาน
+                          </button>
+                      </div>
+                      <div class="flex-1 bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden flex flex-col">
+                          <div class="bg-gray-50 px-3 py-2 border-b border-gray-200 flex justify-between text-xs font-bold text-gray-500">
+                              <div class="w-1/3">ห้อง/ทะเบียน</div>
+                              <div class="w-1/3 text-center">เวลาออก</div>
+                              <div class="w-1/3 text-right">ราคา</div>
+                          </div>
+                          <div id="accListContainer" class="flex-1 overflow-y-auto p-2 space-y-2"></div>
+                      </div>
+                  </div>
+              </div>
+          </div>
+
+      </div>
+
+    </main>
+
+    <nav class="fixed bottom-0 left-0 w-full bg-white border-t border-gray-200 h-[80px] pb-safe-bottom z-40 flex justify-around items-start pt-2">
+        <button id="btnTabHome" onclick="switchTab('home')" class="flex-1 flex flex-col items-center justify-center h-14 space-y-1 active:opacity-50 transition"><i class="fas fa-qrcode text-xl text-ios-red mb-0.5"></i><span class="text-[10px] font-semibold text-ios-red">Visitor</span></button>
+        <button id="btnTabApp" onclick="switchTab('app')" class="flex-1 flex flex-col items-center justify-center h-14 space-y-1 active:opacity-50 transition"><i class="fas fa-th-large text-xl text-gray-400 mb-0.5"></i><span class="text-[10px] font-medium text-gray-500">App</span></button>
+    </nav>
+
+    <div id="quickSearchModal" class="hidden fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl max-h-[80vh] flex flex-col">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-gray-800 flex items-center gap-2"><i class="fas fa-search text-blue-500"></i> ผลการค้นหา</h3>
+                <button onclick="closeQuickSearchModal()" class="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 hover:bg-gray-200"><i class="fas fa-times"></i></button>
+            </div>
+            <div id="quickSearchResultContent" class="overflow-y-auto flex-1"></div>
+        </div>
+    </div>
+
+    <div id="historyDetailModal" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl relative max-h-[90vh] flex flex-col">
+            
+            <div class="bg-gray-50 p-4 border-b border-gray-100 flex justify-between items-center flex-none">
+                <h3 class="font-bold text-gray-800">รายละเอียด</h3>
+                <div class="flex items-center gap-4">
+                     <div id="histDetailViewControls" class="flex gap-4">
+                         <button onclick="enableHistoryEdit()" class="text-blue-500 hover:text-blue-700 font-bold text-sm">แก้ไข</button>
+                         <button onclick="printHistoryDetail()" class="text-gray-500 hover:text-gray-800 transition" title="พิมพ์"><i class="fas fa-print text-xl"></i></button>
+                    </div>
+                     <div id="histDetailEditControls" class="hidden flex gap-3">
+                         <button onclick="cancelHistoryEdit()" class="text-gray-500 font-bold text-sm">ยกเลิก</button>
+                         <button onclick="saveHistoryEdit()" class="text-ios-red font-bold text-sm">บันทึก</button>
+                    </div>
+                     <button onclick="closeHistoryDetail()" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times text-xl"></i></button>
+                 </div>
+            </div>
+
+            <div class="p-5 overflow-y-auto">
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                     <div><span class="text-xs text-gray-400 block">เลขบัตร</span><span id="histDetailCardId" class="font-bold text-gray-800 text-lg"></span></div>
+                     <div><span class="text-xs text-gray-400 block">เลขห้อง</span><span id="histDetailRoom" class="font-bold text-gray-800 text-lg"></span></div>
+                </div>
+                <div class="bg-gray-50 rounded-xl p-3 mb-4 space-y-2 border border-gray-100">
+                    <div class="flex justify-between items-center border-b border-dashed border-gray-200 pb-2"><span class="text-xs text-gray-400 font-bold w-10">เข้า</span><div class="text-right"><span id="histDetailEntryDate" class="text-xs text-gray-500 mr-2"></span><span id="histDetailEntryTime" class="font-bold text-gray-800 text-lg"></span></div></div>
+                    <div class="flex justify-between items-center"><span class="text-xs text-gray-400 font-bold w-10">ออก</span><div class="text-right"><span id="histDetailExitDate" class="text-xs text-gray-500 mr-2"></span><span id="histDetailExitTime" class="font-bold text-gray-800 text-lg"></span></div></div>
+                </div>
+                <div class="bg-red-50 p-3 rounded-xl flex justify-between items-center mb-4"><span class="text-red-500 font-bold text-sm">ยอดชำระ</span><span id="histDetailPrice" class="text-red-600 font-extrabold text-xl"></span></div>
+
+                <div class="space-y-4">
+                     <div>
+                        <label class="text-xs text-gray-400 block mb-1">รูปรถ</label>
+                        <div id="histDetailPlateContainer" onclick="handleHistoryImgClick('plate')" class="w-full aspect-square bg-gray-100 rounded-lg flex items-center justify-center cursor-pointer border border-gray-200 overflow-hidden relative">
+                            <div id="histDetailPlatePlaceholder" class="flex flex-col items-center text-center p-4 absolute inset-0 justify-center">
+                                <i class="fas fa-car-side text-2xl text-gray-300"></i><span class="text-xs text-gray-400 mt-1">ไม่มีรูป</span>
+                            </div>
+                            <img id="histDetailPlateImg" class="hidden absolute inset-0 w-full h-full object-cover">
+                            <div id="histDetailPlateOverlay" class="absolute inset-0 bg-black/40 hidden flex items-center justify-center text-white text-sm font-bold backdrop-blur-[1px]"><i class="fas fa-camera mr-2"></i> เปลี่ยนรูป</div>
+                        </div>
+                     </div>
+                    
+                    <div>
+                        <label class="text-xs text-gray-400 block mb-1">รูปบัตรประชาชน</label>
+                         <div id="histDetailIdContainer" onclick="handleHistoryImgClick('idcard')" class="w-full bg-gray-100 rounded-lg flex items-center justify-center cursor-pointer border border-gray-200 overflow-hidden relative" style="aspect-ratio: 1.59;">
+                            <img id="histDetailIdImg" class="hidden absolute inset-0 w-full h-full object-cover">
+                            <div id="histDetailIdPlaceholder" class="flex flex-col items-center text-center p-4 absolute inset-0 justify-center">
+                                <i class="fas fa-id-card text-2xl text-gray-300"></i><span class="text-xs text-gray-400 mt-1">เพิ่มรูปบัตร</span>
+                            </div>
+                            <div id="histDetailIdOverlay" class="absolute inset-0 bg-black/40 hidden flex items-center justify-center text-white text-sm font-bold backdrop-blur-[1px]"><i class="fas fa-camera mr-2"></i> เปลี่ยนรูป</div>
+                         </div>
+                    </div>
+
+                    <div id="histDetailSlipSection">
+                         <label class="text-xs text-gray-400 block mb-1">รูปสลิป</label>
+                         <div id="histDetailSlipContainer" onclick="handleHistoryImgClick('slip')" class="w-full aspect-square bg-gray-100 rounded-lg flex items-center justify-center cursor-pointer border border-gray-200 overflow-hidden relative">
+                            <img id="histDetailSlipImg" class="hidden absolute inset-0 w-full h-full object-cover">
+                              <div id="histDetailSlipPlaceholder" class="flex flex-col items-center text-center p-4 absolute inset-0 justify-center">
+                                <i class="fas fa-file-invoice-dollar text-2xl text-gray-300"></i><span class="text-xs text-gray-400 mt-1">ไม่มีรูป</span>
+                            </div>
+                              <div id="histDetailSlipOverlay" class="absolute inset-0 bg-black/40 hidden flex items-center justify-center text-white text-sm font-bold backdrop-blur-[1px]"><i class="fas fa-camera mr-2"></i> เปลี่ยนรูป</div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <div id="exitPopupModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl p-6 animate-slide-up shadow-2xl">
+            <div class="text-center mb-6 pt-2">
+                 <span class="text-gray-400 text-sm font-medium">ยอดชำระสุทธิ</span>
+                 <div class="text-6xl font-extrabold text-gray-900 mt-1 tracking-tight flex justify-center items-end gap-2" style="line-height: 1;">
+                     <span id="exitPriceDisplay">0</span> <span class="text-2xl text-gray-400 font-bold mb-1">฿</span>
+                 </div>
+            </div>
+            <div id="exitInfo" class="bg-gray-50 rounded-xl p-4 mb-4"></div>
+            <div id="slipImageContainer" onclick="openCamera('slip')" class="w-full aspect-square bg-white border-2 border-dashed border-gray-300 rounded-xl flex flex-col items-center justify-center gap-3 mb-6 cursor-pointer hover:bg-gray-50 relative overflow-hidden transition group">
+                 <div id="slipPlaceholder" class="flex flex-col items-center gap-2"><div class="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center group-hover:bg-gray-200 transition"><i class="fas fa-file-invoice-dollar text-2xl text-gray-400"></i></div><span class="text-sm text-gray-600 font-medium">กดเพื่อถ่ายสลิป</span></div>
+                <img id="slipPreview" class="hidden absolute inset-0 w-full h-full object-contain bg-black">
+            </div>
+             <div class="flex gap-3">
+                <button onclick="resetHome()" class="flex-1 h-12 rounded-xl border border-gray-200 text-gray-500 font-bold hover:bg-gray-50 transition">ยกเลิก</button>
+                <button onclick="submitExit()" class="flex-1 h-12 rounded-xl bg-ios-red text-white font-bold shadow-lg shadow-red-200 hover:bg-red-600 transition">ยืนยันออก</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="addTempModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl">
+             <h3 class="text-lg font-bold text-gray-800 mb-4">เพิ่มรายการจอดชั่วคราว</h3>
+            <div class="space-y-3">
+                <input type="text" id="tempRoom" placeholder="เลขห้อง" class="w-full h-10 border border-gray-200 rounded-lg px-3 focus:border-yellow-400 outline-none">
+                <input type="text" id="tempPlate" placeholder="ทะเบียนรถ" class="w-full h-10 border border-gray-200 rounded-lg px-3 focus:border-yellow-400 outline-none">
+                 <div class="grid grid-cols-2 gap-2"><div><label class="text-xs text-gray-400 block mb-1">วันที่เริ่ม</label><input type="date" id="tempStartDate" class="w-full h-10 border border-gray-200 rounded-lg px-2 text-sm bg-white"></div><div><label class="text-xs text-gray-400 block mb-1">เวลาเริ่ม</label><select id="tempStartHour" class="w-full h-10 border border-gray-200 rounded-lg px-2 bg-white text-gray-800"></select></div></div>
+                <div class="grid grid-cols-2 gap-2"><div><label class="text-xs text-gray-400 block mb-1">วันที่สิ้นสุด</label><input type="date" id="tempEndDate" class="w-full h-10 border border-gray-200 rounded-lg px-2 text-sm bg-white"></div><div><label class="text-xs text-gray-400 block mb-1">เวลาสิ้นสุด</label><select id="tempEndHour" class="w-full h-10 border border-gray-200 rounded-lg px-2 bg-white text-gray-800"></select></div></div>
+                 <div><label class="text-xs text-gray-400 block mb-1">รูปรถ (ไม่บังคับ)</label><div onclick="captureTempAddImage()" class="w-full h-24 bg-gray-50 border-2 border-dashed border-gray-200 rounded-xl flex items-center justify-center cursor-pointer hover:bg-gray-100 overflow-hidden relative"><div id="addTempImgPlaceholder" class="flex flex-col items-center"><i class="fas fa-image text-gray-400 text-xl mb-1"></i><span class="text-[10px] text-gray-400">กดเลือกรูปภาพ</span></div><img id="addTempImgPreview" class="hidden absolute inset-0 w-full h-full object-cover"></div></div>
+            </div>
+            <div class="flex gap-3 mt-6">
+                <button onclick="closeAddTempModal()" class="flex-1 py-2.5 text-gray-500 font-bold bg-gray-100 rounded-xl">ยกเลิก</button>
+                 <button onclick="submitTempAdd()" class="flex-1 py-2.5 text-white font-bold bg-ios-red rounded-xl shadow-lg shadow-red-200">บันทึก</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="addLicenseModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl max-h-[90vh] overflow-y-auto pb-10">
+            <h3 class="text-lg font-bold text-gray-800 mb-4">ลงทะเบียนรถใหม่</h3>
+             <div class="space-y-3">
+                <input type="text" id="licPlate" placeholder="ทะเบียนรถ" class="w-full h-12 border border-gray-200 rounded-lg px-3 focus:border-yellow-400 outline-none">
+                <input type="text" id="licRoom" placeholder="เลขห้อง" class="w-full h-12 border border-gray-200 rounded-lg px-3 focus:border-yellow-400 outline-none">
+                
+                <div class="relative">
+                    <input type="number" id="licParkingRights" placeholder="สิทธิ์การจอด (จำนวนคัน)" class="w-full h-12 border border-gray-200 rounded-lg px-3 focus:border-yellow-400 outline-none">
+                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">คัน</span>
+                </div>
+
+                <input type="text" id="licName" placeholder="ชื่อเจ้าผู้ใช้รถ" class="w-full h-12 border border-gray-200 rounded-lg px-3 focus:border-yellow-400 outline-none">
+                <input type="tel" id="licPhone" placeholder="เบอร์โทรผู้ใช้รถ" class="w-full h-12 border border-gray-200 rounded-lg px-3 focus:border-yellow-400 outline-none">
+                
+                <textarea id="licNote" placeholder="หมายเหตุ (Admin)" class="w-full h-20 border border-gray-200 rounded-lg px-3 py-2 focus:border-yellow-400 outline-none resize-none text-sm"></textarea>
+                
+                <div>
+                     <label class="text-xs text-gray-400 block mb-1">รูปรถ (ไม่บังคับ)</label>
+                    <div onclick="addLicenseImage()" class="w-full aspect-square bg-gray-50 border-2 border-dashed border-gray-200 rounded-xl flex items-center justify-center cursor-pointer hover:bg-gray-100 overflow-hidden relative">
+                        <div id="licImgPlaceholder" class="flex flex-col items-center">
+                            <i class="fas fa-image text-gray-400 text-xl mb-1"></i>
+                            <span class="text-[10px] text-gray-400">เพิ่มรูป</span>
+                        </div>
+                        <img id="licImgPreview" class="hidden absolute inset-0 w-full h-full object-cover">
+                    </div>
+                </div>
+            </div>
+            <div class="flex gap-3 mt-6">
+                <button onclick="closeAddLicenseModal()" class="flex-1 py-3 text-gray-500 font-bold bg-gray-100 rounded-xl">ยกเลิก</button>
+                 <button onclick="submitLicenseAdd()" class="flex-1 py-3 text-white font-bold bg-ios-red rounded-xl shadow-lg shadow-red-200">บันทึก</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="addOwnerModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl max-h-[90vh] overflow-y-auto pb-10">
+            <h3 class="text-lg font-bold text-gray-800 mb-4">เพิ่มรายชื่อเจ้าของ</h3>
+            <div class="space-y-3">
+                 <input type="text" id="addOwnerRoom" placeholder="เลขห้อง *" class="w-full h-12 border border-gray-200 rounded-lg px-3 focus:border-yellow-400 outline-none">
+                <input type="text" id="addOwnerName" placeholder="ชื่อ-นามสกุล *" class="w-full h-12 border border-gray-200 rounded-lg px-3 focus:border-yellow-400 outline-none">
+                
+                <div class="grid grid-cols-2 gap-3">
+                     <input type="text" id="addOwnerFloor" placeholder="ชั้น" class="w-full h-12 border border-gray-200 rounded-lg px-3 focus:border-yellow-400 outline-none">
+                    <input type="text" id="addOwnerSize" placeholder="ขนาดห้อง" class="w-full h-12 border border-gray-200 rounded-lg px-3 focus:border-yellow-400 outline-none">
+                </div>
+
+                <input type="tel" id="addOwnerPhone1" placeholder="เบอร์โทรศัพท์ 1" class="w-full h-12 border border-gray-200 rounded-lg px-3 focus:border-yellow-400 outline-none">
+                 <input type="tel" id="addOwnerPhone2" placeholder="เบอร์โทรศัพท์ 2" class="w-full h-12 border border-gray-200 rounded-lg px-3 focus:border-yellow-400 outline-none">
+                
+                <textarea id="addOwnerNote" placeholder="หมายเหตุ" class="w-full h-24 border border-gray-200 rounded-lg px-3 py-2 focus:border-yellow-400 outline-none resize-none text-sm"></textarea>
+            </div>
+            <div class="flex gap-3 mt-6">
+                 <button onclick="closeAddOwnerModal()" class="flex-1 py-3 text-gray-500 font-bold bg-gray-100 rounded-xl">ยกเลิก</button>
+                <button onclick="submitOwnerAdd()" class="flex-1 py-3 text-white font-bold bg-ios-red rounded-xl shadow-lg shadow-red-200">บันทึก</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="licenseDetailModal" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl relative max-h-[90vh] flex flex-col">
+            <div class="bg-gray-50 p-4 border-b border-gray-100 flex justify-between items-center flex-none">
+                <h3 class="font-bold text-gray-800">รายละเอียดรถยนต์</h3>
+                
+                <div id="licDetailViewControls" class="flex items-center gap-4">
+                    <button onclick="enableLicenseEdit()" class="text-blue-500 hover:text-blue-700 font-bold text-sm">แก้ไข</button>
+                     <button onclick="closeLicenseDetail()" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times text-xl"></i></button>
+                </div>
+                
+                <div id="licDetailEditControls" class="hidden flex items-center gap-3">
+                    <button onclick="cancelLicenseEdit()" class="text-gray-500 font-bold text-sm">ยกเลิก</button>
+                    <button onclick="saveLicenseEdit()" class="text-ios-red font-bold text-sm">บันทึก</button>
+                </div>
+            </div>
+            
+            <div class="p-5 overflow-y-auto">
+                <div class="mb-5">
+                      <div id="detailLicImgContainer" class="w-full aspect-square bg-gray-100 rounded-xl flex items-center justify-center overflow-hidden border border-gray-200 relative group cursor-pointer">
+                        <img id="detailLicImg" class="hidden w-full h-full object-cover">
+                        <div id="detailLicImgPlaceholder" class="flex flex-col items-center text-gray-300">
+                             <i class="fas fa-car text-4xl mb-2"></i>
+                            <span class="text-xs">ไม่มีรูปรถ</span>
+                        </div>
+                        <div id="detailLicImgOverlay" class="absolute inset-0 bg-black/20 hidden flex items-center justify-center text-white text-xs font-bold backdrop-blur-[1px]">
+                            <i class="fas fa-camera mr-2"></i> เปลี่ยนรูป
+                        </div>
+                    </div>
+                </div>
+
+                 <div class="space-y-4">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <span class="text-xs text-gray-400 block">เลขห้อง</span>
+                             <span id="detailLicRoom" class="font-bold text-gray-800 text-lg"></span>
+                            <input id="editLicRoom" type="text" class="hidden w-full border border-gray-300 rounded px-2 py-1 text-sm font-bold text-gray-800 focus:border-blue-500 outline-none">
+                        </div>
+                         <div>
+                            <span class="text-xs text-gray-400 block">ทะเบียน</span>
+                            <span id="detailLicPlate" class="font-bold text-gray-800 text-lg"></span>
+                            <input id="editLicPlate" type="text" class="hidden w-full border border-gray-300 rounded px-2 py-1 text-sm font-bold text-gray-800 focus:border-blue-500 outline-none">
+                        </div>
+                    </div>
+                    
+                    <div class="bg-blue-50 p-2 rounded-lg flex items-center justify-between">
+                        <span class="text-xs text-blue-500 font-bold">สิทธิ์การจอด</span>
+                        <span id="detailLicRights" class="text-blue-700 font-extrabold text-lg"></span>
+                        <input id="editLicRights" type="number" class="hidden w-20 border border-blue-200 rounded px-2 py-1 text-sm font-bold text-blue-700 text-right focus:border-blue-500 outline-none">
+                    </div>
+
+                    <div class="border-t border-dashed border-gray-200 pt-3">
+                         <div class="mb-2">
+                             <span class="text-xs text-gray-400 block">ชื่อเจ้าของ</span>
+                             <span id="detailLicName" class="font-medium text-gray-800"></span>
+                             <input id="editLicName" type="text" class="hidden w-full border border-gray-300 rounded px-2 py-1 text-sm font-medium text-gray-800 focus:border-blue-500 outline-none">
+                          </div>
+                         <div class="mb-2">
+                             <span class="text-xs text-gray-400 block">เบอร์โทรศัพท์</span>
+                             <div><span id="detailLicPhone" class="font-medium text-gray-800"></span></div>
+                             <input id="editLicPhone" type="tel" class="hidden w-full border border-gray-300 rounded px-2 py-1 text-sm font-medium text-gray-800 focus:border-blue-500 outline-none">
+                         </div>
+                         <div>
+                              <span class="text-xs text-gray-400 block">หมายเหตุ</span>
+                             <span id="detailLicNote" class="text-sm text-gray-600 bg-gray-50 p-2 rounded block mt-1"></span>
+                             <textarea id="editLicNote" rows="2" class="hidden w-full border border-gray-300 rounded px-2 py-1 text-sm text-gray-600 focus:border-blue-500 outline-none resize-none bg-white"></textarea>
+                         </div>
+                    </div>
+                    
+                    <button id="licDeleteBtn" onclick="deleteCurrentLicense()" class="hidden w-full py-2.5 text-red-500 font-bold border border-red-100 bg-red-50 rounded-xl hover:bg-red-100 mt-4">ลบรายการ</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="ownerDetailModal" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl relative max-h-[90vh] flex flex-col">
+            <div class="bg-gray-50 p-4 border-b border-gray-100 flex justify-between items-center flex-none">
+                 <h3 class="font-bold text-gray-800">รายละเอียดเจ้าของ</h3>
+                <div id="ownerDetailViewControls" class="flex items-center gap-4">
+                    <button onclick="enableOwnerEdit()" class="text-blue-500 hover:text-blue-700 font-bold text-sm">แก้ไข</button>
+                    <button onclick="closeOwnerDetail()" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times text-xl"></i></button>
+                 </div>
+                 <div id="ownerDetailEditControls" class="hidden flex items-center gap-3">
+                    <button onclick="cancelOwnerEdit()" class="text-gray-500 font-bold text-sm">ยกเลิก</button>
+                    <button onclick="saveOwnerEdit()" class="text-ios-red font-bold text-sm">บันทึก</button>
+                </div>
+            </div>
+             
+            <div class="p-5 overflow-y-auto">
+                <div class="space-y-4">
+                    <div>
+                        <span class="text-xs text-gray-400 block">เลขห้อง</span>
+                          <span id="detailOwnerRoom" class="font-bold text-gray-800 text-lg"></span>
+                        <input id="editOwnerRoom" type="text" class="hidden w-full border border-gray-300 rounded px-2 py-1 text-sm font-bold text-gray-800 focus:border-blue-500 outline-none">
+                    </div>
+                    <div>
+                         <span class="text-xs text-gray-400 block">ชื่อ-นามสกุล</span>
+                        <span id="detailOwnerName" class="font-bold text-gray-800 text-lg"></span>
+                        <input id="editOwnerName" type="text" class="hidden w-full border border-gray-300 rounded px-2 py-1 text-sm font-bold text-gray-800 focus:border-blue-500 outline-none">
+                     </div>
+                    
+                    <div class="border-t border-dashed border-gray-200 pt-3"></div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                             <span class="text-xs text-gray-400 block">ชั้น</span>
+                            <span id="detailOwnerFloor" class="font-medium text-gray-800"></span>
+                            <input id="editOwnerFloor" type="text" class="hidden w-full border border-gray-300 rounded px-2 py-1 text-sm font-medium text-gray-800 focus:border-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <span class="text-xs text-gray-400 block">ขนาดห้อง</span>
+                             <span id="detailOwnerSize" class="font-medium text-gray-800"></span>
+                            <input id="editOwnerSize" type="text" class="hidden w-full border border-gray-300 rounded px-2 py-1 text-sm font-medium text-gray-800 focus:border-blue-500 outline-none">
+                        </div>
+                    </div>
+
+                     <div>
+                         <span class="text-xs text-gray-400 block">เบอร์โทรศัพท์ 1</span>
+                         <div><span id="detailOwnerPhone1" class="font-medium text-gray-800"></span></div>
+                          <input id="editOwnerPhone1" type="tel" class="hidden w-full border border-gray-300 rounded px-2 py-1 text-sm font-medium text-gray-800 focus:border-blue-500 outline-none">
+                    </div>
+                    <div>
+                         <span class="text-xs text-gray-400 block">เบอร์โทรศัพท์ 2</span>
+                          <div><span id="detailOwnerPhone2" class="font-medium text-gray-800"></span></div>
+                         <input id="editOwnerPhone2" type="tel" class="hidden w-full border border-gray-300 rounded px-2 py-1 text-sm font-medium text-gray-800 focus:border-blue-500 outline-none">
+                    </div>
+
+                    <div>
+                          <span class="text-xs text-gray-400 block">หมายเหตุ</span>
+                         <span id="detailOwnerNote" class="text-sm text-gray-600 bg-gray-50 p-2 rounded block mt-1"></span>
+                         <textarea id="editOwnerNote" rows="2" class="hidden w-full border border-gray-300 rounded px-2 py-1 text-sm text-gray-600 focus:border-blue-500 outline-none resize-none bg-white"></textarea>
+                     </div>
+                    
+                    <button id="ownerDeleteBtn" onclick="deleteCurrentOwner()" class="hidden w-full py-2.5 text-red-500 font-bold border border-red-100 bg-red-50 rounded-xl hover:bg-red-100 mt-4">ลบรายการ</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="tempDetailModal" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl relative">
+            <div class="bg-gray-50 p-4 border-b border-gray-100 flex justify-between items-center">
+                <h3 class="font-bold text-gray-800">รายละเอียด</h3>
+                <div class="flex items-center gap-4">
+                     <button id="tempDetailEditBtn" onclick="enableTempEdit()" class="text-blue-500 hover:text-blue-700 font-bold text-sm">แก้ไข</button>
+                    <button onclick="closeTempDetail()" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times text-xl"></i></button>
+                </div>
+            </div>
+            <div class="p-5">
+                
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div>
+                        <span class="text-xs text-gray-400 block">เลขห้อง</span>
+                        <span id="viewTempRoom" class="font-bold text-gray-800 text-lg block"></span>
+                         <input id="editTempRoom" type="text" class="hidden w-full border border-gray-300 rounded px-2 py-1 text-sm font-bold text-gray-800">
+                    </div>
+                    <div>
+                        <span class="text-xs text-gray-400 block">ทะเบียน</span>
+                         <span id="viewTempPlate" class="font-bold text-gray-800 text-lg block"></span>
+                        <input id="editTempPlate" type="text" class="hidden w-full border border-gray-300 rounded px-2 py-1 text-sm font-bold text-gray-800">
+                    </div>
+                </div>
+                
+                <div class="space-y-2 text-sm text-gray-600 mb-4 bg-gray-50 p-3 rounded-xl">
+                    <div class="flex justify-between"><span>เริ่ม:</span> <span id="detailTempStart" class="font-medium"></span></div>
+                    <div class="flex justify-between"><span>สิ้นสุด:</span> <span id="detailTempEnd" class="font-medium"></span></div>
+                    <div class="flex justify-between"><span>สถานะ:</span> <span id="detailTempStatus" class="font-bold text-blue-600"></span></div>
+                </div>
+                 
+                <div class="mb-4">
+                    <label class="text-xs text-gray-400 block mb-1">รูปรถ</label>
+                    <div id="detailTempImgContainer" onclick="handleTempImgClick()" class="w-full aspect-square bg-gray-100 rounded-lg flex items-center justify-center cursor-pointer border border-gray-200 overflow-hidden relative group">
+                         <img id="detailTempImg" class="hidden w-full h-full object-cover">
+                        <div id="detailTempImgPlaceholder" class="flex flex-col items-center">
+                            <i class="fas fa-cloud-upload-alt text-2xl text-gray-300"></i>
+                             <span class="text-xs text-gray-400 mt-1">อัปโหลดรูปภาพ</span>
+                        </div>
+                         <div id="detailTempImgOverlay" class="absolute inset-0 bg-black/20 hidden flex items-center justify-center text-white text-xs font-bold">แตะเพื่อเปลี่ยนรูป</div>
+                    </div>
+                 </div>
+
+                <div id="tempDetailViewControls">
+                    <button id="tempDetailDeleteBtn" onclick="deleteCurrentTemp()" class="w-full py-2.5 text-red-500 font-bold border border-red-100 bg-red-50 rounded-xl hover:bg-red-100">ยกเลิกรายการ</button>
+                </div>
+
+                <div id="tempDetailEditControls" class="hidden flex gap-3">
+                       <button onclick="cancelTempEdit()" class="flex-1 py-2.5 text-gray-600 font-bold bg-gray-100 rounded-xl">ยกเลิก</button>
+                      <button onclick="saveTempEdit()" class="flex-1 py-2.5 text-white font-bold bg-ios-red rounded-xl shadow-lg shadow-red-200">บันทึก</button>
+                 </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="fullImageModal" class="hidden fixed inset-0 z-[70] bg-black/95 flex items-center justify-center p-4 backdrop-blur-sm cursor-zoom-out" onclick="closeFullImage()">
+        <img id="fullImagePreview" class="max-w-full max-h-full object-contain rounded-lg shadow-2xl transition-transform duration-300 scale-100">
+        <button class="absolute top-4 right-4 text-white/80 hover:text-white p-2">
+            <i class="fas fa-times text-2xl"></i>
+        </button>
+    </div>
+
+    <div id="alertModal" class="hidden fixed inset-0 z-[60] bg-black/20 flex items-center justify-center p-8">
+        <div class="bg-white rounded-2xl p-6 shadow-xl w-64 text-center animate-scale-in">
+             <i id="alertIcon" class="fas fa-check-circle text-4xl text-green-500 mb-2"></i>
+            <h4 id="alertTitle" class="font-bold text-gray-800 text-lg mb-1">Title</h4>
+            <p id="alertMessage" class="text-gray-500 text-sm mb-4">Message</p>
+            <button onclick="closeAlert()" class="w-full py-2 bg-gray-100 text-gray-700 font-bold rounded-lg hover:bg-gray-200">ตกลง</button>
+        </div>
+    </div>
+
+    <div id="confirmModal" class="hidden fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-6">
+        <div class="bg-white rounded-2xl p-6 shadow-xl w-full max-w-xs text-center">
+            <h4 id="confirmTitle" class="font-bold text-gray-800 text-lg mb-2">ยืนยัน</h4>
+            <p id="confirmMessage" class="text-gray-500 text-sm mb-5">ยืนยันการทำรายการ?</p>
+            <div class="flex gap-3">
+                 <button onclick="closeConfirm()" class="flex-1 py-2 border border-gray-200 text-gray-600 font-bold rounded-lg">ยกเลิก</button>
+                 <button onclick="onConfirmYes()" class="flex-1 py-2 bg-ios-red text-white font-bold rounded-lg">ยืนยัน</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="pinModal" class="hidden fixed inset-0 z-[80] bg-black/50 backdrop-blur-sm flex items-center justify-center p-6">
+        <div class="bg-white rounded-2xl p-6 shadow-xl w-full max-w-xs text-center animate-scale-in">
+            <div class="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-3 text-gray-500">
+                <i class="fas fa-lock text-xl"></i>
+             </div>
+            <h4 class="font-bold text-gray-800 text-lg mb-2">ยืนยันสิทธิ์</h4>
+            <p class="text-gray-500 text-sm mb-4">กรุณากรอกรหัสผ่านเพื่อดำเนินการ</p>
+             
+            <input type="password" id="pinInput" class="w-full h-12 border border-gray-200 rounded-xl text-center text-2xl font-bold tracking-widest mb-4 focus:border-ios-red focus:ring-2 focus:ring-ios-red/20 outline-none transition" placeholder="PIN" maxlength="4" inputmode="numeric" onkeydown="if(event.key === 'Enter') submitAdminPin()">
+            
+            <div class="flex gap-3">
+                 <button onclick="closePinModal()" class="flex-1 py-2 border border-gray-200 text-gray-600 font-bold rounded-lg hover:bg-gray-50">ยกเลิก</button>
+                 <button onclick="submitAdminPin()" class="flex-1 py-2 bg-ios-red text-white font-bold rounded-lg shadow-lg shadow-red-200 hover:bg-red-600">ยืนยัน</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="qrModal" class="hidden fixed inset-0 z-[80] bg-black/80 flex flex-col items-center justify-center p-4">
+        <div class="bg-white rounded-2xl p-4 w-full max-w-sm relative">
+            <button onclick="stopQrScanner()" class="absolute top-2 right-2 text-gray-400 hover:text-gray-600 z-10 w-8 h-8 flex items-center justify-center">
+                 <i class="fas fa-times text-xl"></i>
+            </button>
+            <h3 class="text-center font-bold text-gray-800 mb-4">สแกน QR Code</h3>
+             <div id="reader" class="w-full rounded-lg overflow-hidden bg-black h-96"></div>
+            <p class="text-center text-xs text-gray-400 mt-4">วาง QR Code ให้อยู่ในกรอบ</p>
+        </div>
+    </div>
+
+    <div id="cameraModal" class="hidden fixed inset-0 z-[70] bg-black flex flex-col">
+        <div class="relative flex-1 bg-black flex items-center justify-center">
+            <video id="cameraVideo" class="w-full h-full object-cover" autoplay playsinline></video>
+            <button onclick="closeCamera()" class="absolute top-4 right-4 text-white text-2xl z-10"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="h-24 bg-black flex items-center justify-center pb-4">
+             <button onclick="takePhoto()" class="w-16 h-16 rounded-full border-4 border-white flex items-center justify-center">
+                 <div class="w-12 h-12 bg-white rounded-full"></div>
+             </button>
+        </div>
+    </div>
+
+    <?!= include('js'); ?>
+</body>
+</html>
