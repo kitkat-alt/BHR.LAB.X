@@ -1,0 +1,1805 @@
+<script>
+  // ==========================================
+  // --- CONFIG & TAILWIND SETUP ---
+  // ==========================================
+  const HOME_HEADER_CONTENT = '<span class="text-ios-red">H</span>ORiZON*';
+  
+  // ตั้งค่า Theme ของ Tailwind (สีและฟอนต์)
+  if (typeof tailwind !== 'undefined') {
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              ios: {
+                bg: '#F2F2F7',
+                card: '#FFFFFF',
+                red: '#FF3B30',
+                gray: '#8E8E93',
+                separator: '#C6C6C8',
+                blue: '#007AFF',
+                green: '#34C759',
+                indigo: '#5856D6',
+                orange: '#FF9500',
+                yellow: '#FFCC00'
+              }
+            },
+            fontFamily: {
+              sans: ['-apple-system', 'BlinkMacSystemFont', 'Sarabun', 'sans-serif'],
+            }
+          }
+        }
+      }
+  } else {
+      console.warn("Tailwind CSS failed to load or is not defined yet.");
+  }
+
+
+  // ==========================================
+  // --- GLOBAL VARIABLES ---
+  // ==========================================
+  let currentMode = 'visitor';
+  let tempActiveData = [];
+  let tempHistoryData = [];
+  let currentTempTab = 'active'; 
+  
+  let html5QrCode;
+  let cameraStream = null;
+  let targetPhotoType = '';
+  let currentRecord = null;
+  let currentPlateImg = null; 
+  let currentSlipImg = null;
+  let tempAddPlateImg = null;
+
+  // VISITOR EDIT VARS
+  let isHistoryEditMode = false;
+  let historyData = [];
+  let selectedHistoryIndex = -1;
+  
+  // LICENSE & OWNER VARS
+  let licenseData = [];
+  let ownerData = [];
+  let licenseEditImg = null;
+  let licenseAddImg = null;
+
+  // TEMP EDIT VARS
+  let isTempEditMode = false;
+
+  // --- PIN SECURITY VARS ---
+  const ADMIN_PIN = '123';
+  const AI_PIN = '199'; 
+  let pendingPinAction = null;
+  let pinCheckMode = 'admin'; 
+
+
+  // ==========================================
+  // --- PIN & SECURITY LOGIC ---
+  // ==========================================
+  function requestAdminPin(callback, mode = 'admin') {
+      pendingPinAction = callback;
+      pinCheckMode = mode;
+      document.getElementById('pinInput').value = '';
+      document.getElementById('pinModal').classList.remove('hidden');
+      document.getElementById('pinModal').classList.add('flex');
+      setTimeout(() => document.getElementById('pinInput').focus(), 300);
+  }
+
+  function submitAdminPin() {
+      const input = document.getElementById('pinInput').value;
+      let isCorrect = false;
+
+      if (pinCheckMode === 'ai') {
+          if (input === AI_PIN) isCorrect = true;
+      } else {
+          if (input === ADMIN_PIN) isCorrect = true;
+      }
+
+      if (isCorrect) {
+          const actionToRun = pendingPinAction;
+          closePinModal();
+          if (actionToRun) actionToRun();
+      } else {
+          showAlert('ผิดพลาด', 'รหัสผ่านไม่ถูกต้อง', 'error');
+          document.getElementById('pinInput').value = '';
+      }
+  }
+
+  function closePinModal() {
+      document.getElementById('pinModal').classList.add('hidden');
+      document.getElementById('pinModal').classList.remove('flex');
+      pendingPinAction = null;
+  }
+  
+  function openAiMode() {
+      requestAdminPin(() => {
+          openAppSubPage('ai');
+      }, 'ai');
+  }
+
+
+  // ==========================================
+  // --- UTILITY FUNCTIONS ---
+  // ==========================================
+  function fixDriveLink(url) { return url || ""; }
+  
+  function toggleLoading(show) { 
+    document.getElementById('loader').classList.toggle('hidden', !show);
+  }
+  
+  function showAlert(t,m,type='success') { 
+      document.getElementById('alertTitle').innerText=t;
+      document.getElementById('alertMessage').innerText=m;
+      document.getElementById('alertIcon').className = type==='success' ? "fas fa-check-circle text-4xl text-green-500 mb-2" : "fas fa-exclamation-circle text-4xl text-red-500 mb-2";
+      document.getElementById('alertModal').classList.remove('hidden'); 
+      document.getElementById('alertModal').classList.add('flex');
+  }
+  
+  function closeAlert() { 
+    document.getElementById('alertModal').classList.add('hidden'); 
+    document.getElementById('alertModal').classList.remove('flex');
+  }
+  
+  let confirmCallback = null;
+  function showConfirm(title, message, onConfirm) {
+    document.getElementById('confirmTitle').innerText = title;
+    document.getElementById('confirmMessage').innerText = message;
+    confirmCallback = onConfirm;
+    document.getElementById('confirmModal').classList.remove('hidden');
+    document.getElementById('confirmModal').classList.add('flex');
+  }
+  
+  function onConfirmYes() {
+      document.getElementById('confirmModal').classList.add('hidden');
+      document.getElementById('confirmModal').classList.remove('flex');
+      if(confirmCallback) confirmCallback();
+  }
+  
+  function closeConfirm() { 
+    document.getElementById('confirmModal').classList.add('hidden'); 
+    document.getElementById('confirmModal').classList.remove('flex');
+  }
+  
+
+  // ==========================================
+  // --- APP NAVIGATION ---
+  // ==========================================
+  function switchTab(tabName) {
+    document.getElementById('homeSection').classList.add('hidden');
+    document.getElementById('appSection').classList.add('hidden');
+    
+    const hBtn = document.getElementById('btnTabHome');
+    const aBtn = document.getElementById('btnTabApp');
+    
+    hBtn.children[0].className = "fas fa-qrcode text-xl mb-0.5 text-gray-400";
+    hBtn.children[1].className = "text-[10px] font-medium text-gray-500";
+    aBtn.children[0].className = "fas fa-th-large text-xl mb-0.5 text-gray-400"; 
+    aBtn.children[1].className = "text-[10px] font-medium text-gray-500";
+    
+    if(tabName === 'home') {
+      document.getElementById('homeSection').classList.remove('hidden');
+      hBtn.children[0].className = "fas fa-qrcode text-xl text-ios-red mb-0.5";
+      hBtn.children[1].className = "text-[10px] font-semibold text-ios-red";
+    }
+    if(tabName === 'app') {
+       document.getElementById('appSection').classList.remove('hidden');
+       aBtn.children[0].className = "fas fa-th-large text-xl mb-0.5 text-gray-900"; 
+       aBtn.children[1].className = "text-[10px] font-semibold text-gray-900";
+       openAppSubPage('menu');
+    }
+  }
+
+  // Original openAppSubPage logic
+  function originalOpenAppSubPageLogic(pageName) {
+      document.getElementById('appMenuPage').classList.add('hidden');
+      document.getElementById('tempParkingPage').classList.add('hidden');
+      document.getElementById('visitorHistoryPage').classList.add('hidden');
+      document.getElementById('licensePlatePage').classList.add('hidden');
+      document.getElementById('ownerListPage').classList.add('hidden'); 
+      
+      const aiPage = document.getElementById('aiModePage');
+      if(aiPage) aiPage.classList.add('hidden');
+      
+      document.querySelector('main').classList.remove('pt-10');
+      document.querySelector('main').classList.add('pt-2');
+
+      if(pageName === 'menu') {
+          document.getElementById('appMenuPage').classList.remove('hidden');
+      } else if(pageName === 'temp') {
+          document.getElementById('tempParkingPage').classList.remove('hidden');
+          loadTempData();
+      } else if(pageName === 'history') {
+          document.getElementById('visitorHistoryPage').classList.remove('hidden');
+          loadVisitorHistory();
+      } else if(pageName === 'license') { 
+          document.getElementById('licensePlatePage').classList.remove('hidden');
+          loadLicenseData();
+      } else if(pageName === 'owner') { 
+          document.getElementById('ownerListPage').classList.remove('hidden');
+          loadOwnerData();
+      } else if(pageName === 'ai') { 
+          if(aiPage) aiPage.classList.remove('hidden');
+      } else {
+          showAlert('แจ้งเตือน', 'ฟีเจอร์นี้กำลังพัฒนา', 'success');
+          document.getElementById('appMenuPage').classList.remove('hidden');
+      }
+  }
+
+  // Wrapper for AI Mode Reset
+  function openAppSubPage(pageName) {
+      originalOpenAppSubPageLogic(pageName);
+      if(pageName === 'ai') {
+          // รีเซ็ตให้แสดงหน้าเมนู AI เสมอเมื่อกดเข้ามาใหม่
+          if(document.getElementById('aiMenuSubPage')) {
+              document.getElementById('aiMenuSubPage').classList.remove('hidden');
+              document.getElementById('aiAccountingSubPage').classList.add('hidden');
+          }
+      }
+  }
+
+
+  // ==========================================
+  // --- VISITOR LOGIC ---
+  // ==========================================
+  function loadHomeTempStatus() {
+      google.script.run.withSuccessHandler(renderHomeTempStatus).getAllTempData();
+  }
+
+  function renderHomeTempStatus(res) {
+      const container = document.getElementById('homeTempStatusContainer');
+      if (!container) return;
+      
+      if (!document.getElementById('entryFormArea').classList.contains('hidden')) {
+          container.classList.add('hidden');
+          return;
+      }
+      
+      const activeList = res.active || [];
+      
+      if (activeList.length === 0) {
+          container.innerHTML = '';
+          container.classList.add('hidden');
+          return;
+      }
+      
+      container.classList.remove('hidden');
+      let html = '<div class="text-[10px] text-gray-400 font-bold mb-1 pl-1">สถานะจอดชั่วคราว</div>';
+      html += '<div class="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden divide-y divide-gray-100">';
+      activeList.forEach(item => {
+          let statusColor = 'text-gray-500';
+          let statusText = item.status;
+          
+          if (item.status === 'Waiting') {
+              statusColor = 'text-orange-500';
+              statusText = 'รอเข้า';
+          } else if (item.status === 'Parked') {
+              statusColor = 'text-blue-600';
+              statusText = 'จอดอยู่';
+          }
+
+          html += `
+            <div class="px-3 py-2 flex justify-between items-center text-xs">
+                <div class="flex items-center gap-3">
+                    <span class="font-bold text-gray-900 w-10">${item.room}</span>
+                    <span class="text-gray-600">${item.plate}</span>
+                </div>
+                <span class="font-bold ${statusColor}">${statusText}</span>
+            </div>
+          `;
+      });
+      html += '</div>';
+      
+      container.innerHTML = html;
+  }
+
+  function initHomeHeader() {
+      const headerEl = document.getElementById('homeHeaderDisplay');
+      if(headerEl) {
+          headerEl.innerHTML = HOME_HEADER_CONTENT;
+      }
+      loadHomeTempStatus();
+  }
+
+  function handleVisitorAction() {
+    const cardId = document.getElementById('visitorCardId').value;
+    if (!cardId) return showAlert('แจ้งเตือน', 'กรุณากรอกเลขบัตร', 'error');
+    
+    toggleLoading(true);
+    
+    google.script.run.withSuccessHandler(res => {
+      toggleLoading(false);
+      if (res.found) openCheckoutPopup(res);
+      else showEntryForm(cardId);
+    }).getParkingStatus(cardId);
+  }
+
+  function showEntryForm(cardId) {
+      document.getElementById('searchArea').classList.add('hidden');
+      const tempContainer = document.getElementById('homeTempStatusContainer');
+      if(tempContainer) tempContainer.classList.add('hidden');
+
+      document.getElementById('entryFormArea').classList.remove('hidden');
+      document.getElementById('entryCardIdDisplay').value = cardId;
+      document.getElementById('entryRoomNo').value = ""; 
+      setTimeout(() => document.getElementById('entryRoomNo').focus(), 300);
+  }
+
+  function submitEntry() { 
+    const cardId = document.getElementById('entryCardIdDisplay').value;
+    const roomNo = document.getElementById('entryRoomNo').value;
+    if (!cardId || !roomNo) return showAlert('แจ้งเตือน', 'กรุณากรอกข้อมูลให้ครบ', 'error');
+    if (!currentPlateImg) return showAlert('แจ้งเตือน', 'กรุณาถ่ายรูปทะเบียนรถก่อนบันทึก', 'error');
+
+    toggleLoading(true);
+    const data = { cardId, roomNo, plateImg: currentPlateImg };
+    google.script.run.withSuccessHandler(res => {
+        toggleLoading(false);
+        if (res.success) { showAlert('สำเร็จ', res.message, 'success'); resetHome(); }
+        else showAlert('ผิดพลาด', res.message, 'error');
+    }).saveEntry(data);
+  }
+
+  function openCheckoutPopup(record) {
+      currentRecord = record;
+      const modal = document.getElementById('exitPopupModal');
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+      
+      document.getElementById('exitInfo').innerHTML = `
+         <div class="space-y-3">
+             <div class="flex justify-between items-center border-b border-gray-100 pb-2">
+                <span class="text-gray-500 text-sm">เลขบัตร</span>
+                <span class="font-bold text-lg text-gray-800">${record.cardId}</span>
+             </div>
+             <div class="flex justify-between items-center border-b border-gray-100 pb-2">
+                <span class="text-gray-500 text-sm">เลขห้อง</span>
+                <span class="font-bold text-lg text-gray-800">${record.roomNo}</span>
+             </div>
+             <div class="flex justify-between items-center border-b border-gray-100 pb-2">
+                <span class="text-gray-500 text-sm">เวลาเข้า</span>
+                <span class="font-medium text-gray-800">${record.entryTime}</span>
+             </div>
+             <div class="flex justify-between items-center bg-red-50 p-2 rounded-lg">
+                <span class="text-red-500 text-sm font-bold">ระยะเวลา</span>
+                <span class="font-bold text-red-600">${record.durationText}</span>
+             </div>
+         </div>
+      `;
+      document.getElementById('exitPriceDisplay').innerText = record.price;
+  }
+
+  function submitExit() {
+    if (!currentRecord) return;
+    if (currentRecord.price > 0 && !currentSlipImg) {
+        return showAlert('แจ้งเตือน', 'มียอดค่าบริการ กรุณาแนบสลิปโอนเงิน', 'error');
+    }
+
+    showConfirm('ยืนยันรถออก', `ยอดชำระ ${currentRecord.price} บาท ยืนยันหรือไม่?`, () => {
+        toggleLoading(true);
+        const data = { ...currentRecord, slipImg: currentSlipImg };
+        google.script.run.withSuccessHandler(res => {
+          toggleLoading(false);
+          document.getElementById('exitPopupModal').classList.add('hidden');
+          document.getElementById('exitPopupModal').classList.remove('flex');
+          if (res.success) { showAlert('สำเร็จ', res.message, 'success'); resetHome(); } 
+          else { showAlert('ผิดพลาด', res.message, 'error'); }
+        }).saveExit(data);
+    });
+  }
+
+  function resetHome() {
+      document.getElementById('visitorCardId').value = "";
+      document.getElementById('searchArea').classList.remove('hidden');
+      document.getElementById('entryFormArea').classList.add('hidden');
+      document.getElementById('entryRoomNo').value = "";
+      
+      currentPlateImg = null;
+      document.getElementById('platePreview').classList.add('hidden');
+      document.getElementById('platePlaceholder').classList.remove('hidden');
+      
+      const plateContainer = document.getElementById('plateImageContainer');
+      if(plateContainer) {
+          plateContainer.classList.remove('aspect-square');
+          plateContainer.classList.add('h-32');
+      }
+
+      currentRecord = null;
+      currentSlipImg = null;
+      document.getElementById('slipPreview').classList.add('hidden');
+      document.getElementById('slipPlaceholder').classList.remove('hidden');
+      const slipContainer = document.getElementById('slipImageContainer');
+      if(slipContainer) {
+          slipContainer.classList.remove('aspect-square');
+          slipContainer.classList.add('h-32');
+      }
+      
+      document.getElementById('exitPopupModal').classList.add('hidden');
+      document.getElementById('exitPopupModal').classList.remove('flex');
+
+      loadHomeTempStatus();
+  }
+
+
+  // ==========================================
+  // --- VISITOR HISTORY LOGIC ---
+  // ==========================================
+  function loadVisitorHistory() {
+      toggleLoading(true);
+      google.script.run.withSuccessHandler(data => {
+          toggleLoading(false);
+          historyData = data; 
+          renderHistoryList(historyData);
+      }).getHistory();
+  }
+
+  function renderHistoryList(data) {
+      const listContainer = document.getElementById('historyListContainer');
+      listContainer.innerHTML = '';
+      
+      if(data.length === 0) {
+          listContainer.innerHTML = `<div class="text-center py-12 text-gray-300 flex flex-col items-center"><i class="fas fa-history text-4xl mb-3"></i><span>ไม่มีประวัติ</span></div>`;
+          return;
+      }
+
+      data.forEach((item, index) => {
+          const isParked = item.status === 'Parked';
+          const statusHtml = isParked 
+              ? `<span class="bg-blue-100 text-blue-600 px-2 py-0.5 rounded text-[10px] font-bold">จอดอยู่</span>`
+              : `<span class="bg-gray-100 text-gray-500 px-2 py-0.5 rounded text-[10px] font-bold">ออกแล้ว</span>`;
+          
+          let dateDisplay = "";
+          let timeDisplay = "";
+          let labelColor = "text-gray-500";
+
+          if (isParked) {
+              dateDisplay = item.entryDateDisplay || item.entryDate || "-"; 
+              timeDisplay = item.entryTime;
+              labelColor = "text-blue-600";
+          } else {
+              dateDisplay = item.exitDateDisplay || item.exitDate || item.entryDateDisplay || "-";
+              timeDisplay = item.exitTime;
+              labelColor = "text-gray-500";
+          }
+
+          if (!dateDisplay || dateDisplay === 'undefined' || dateDisplay === 'null') dateDisplay = '-';
+          
+          listContainer.innerHTML += `
+            <div onclick="openHistoryDetail(${index})" class="bg-white p-4 rounded-xl border border-gray-100 shadow-sm mb-3 active:scale-98 transition cursor-pointer">
+                <div class="flex justify-between items-start mb-2">
+                    <div>
+                         <div class="flex items-center gap-2 mb-1">
+                            <span class="font-bold text-gray-800 text-lg">${item.roomNo}</span>
+                            <span class="text-xs bg-gray-100 px-1.5 rounded text-gray-500">บัตร ${item.cardId}</span>
+                         </div>
+                        <div class="text-xs ${labelColor} flex items-center gap-1">
+                            <i class="far fa-calendar text-[10px]"></i> ${dateDisplay} 
+                            <i class="far fa-clock text-[10px] ml-1"></i> ${timeDisplay}
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        ${statusHtml}
+                        <div class="font-bold text-gray-800 mt-1">${item.price} ฿</div>
+                    </div>
+                </div>
+            </div>
+          `;
+      });
+  }
+
+  function openHistoryDetail(index) {
+      selectedHistoryIndex = index;
+      const item = historyData[index];
+      currentRecord = item; 
+      isHistoryEditMode = false; 
+
+      const modal = document.getElementById('historyDetailModal');
+      
+      document.getElementById('histDetailCardId').innerText = item.cardId;
+      document.getElementById('histDetailRoom').innerText = item.roomNo;
+      const enDate = item.entryDateDisplay || item.entryDate || '-';
+      const exDate = item.exitDateDisplay || item.exitDate || '-';
+      document.getElementById('histDetailEntryDate').innerText = (enDate === 'undefined') ? '-' : enDate;
+      document.getElementById('histDetailEntryTime').innerText = item.entryTime || '-';
+      document.getElementById('histDetailExitDate').innerText = (exDate === 'undefined') ? '-' : exDate;
+      document.getElementById('histDetailExitTime').innerText = item.exitTime || '-';
+      document.getElementById('histDetailPrice').innerText = item.price + ' บาท';
+      
+      const plateImgEl = document.getElementById('histDetailPlateImg');
+      const platePlaceholder = document.getElementById('histDetailPlatePlaceholder'); 
+      if(item.plateImg) {
+          plateImgEl.src = fixDriveLink(item.plateImg);
+          plateImgEl.classList.remove('hidden');
+          platePlaceholder.classList.add('hidden'); 
+      } else {
+          plateImgEl.classList.add('hidden');
+          platePlaceholder.classList.remove('hidden');
+      }
+
+      const slipImgEl = document.getElementById('histDetailSlipImg');
+      const slipSection = document.getElementById('histDetailSlipSection');
+      const slipPlaceholder = document.getElementById('histDetailSlipPlaceholder');
+      if(item.slipImg) {
+          slipImgEl.src = fixDriveLink(item.slipImg);
+          slipSection.classList.remove('hidden');
+          slipImgEl.classList.remove('hidden');
+          slipPlaceholder.classList.add('hidden');
+      } else {
+          slipSection.classList.add('hidden');
+          slipImgEl.classList.add('hidden');
+          slipPlaceholder.classList.remove('hidden');
+      }
+
+      const idImgEl = document.getElementById('histDetailIdImg');
+      const idPlaceholder = document.getElementById('histDetailIdPlaceholder');
+      document.getElementById('histDetailIdOverlay').classList.add('hidden');
+
+      if(item.idCardImg) {
+          idImgEl.src = fixDriveLink(item.idCardImg);
+          idImgEl.classList.remove('hidden');
+          idPlaceholder.classList.add('hidden');
+      } else {
+          idImgEl.classList.add('hidden');
+          idPlaceholder.classList.remove('hidden');
+      }
+
+      document.getElementById('histDetailViewControls').classList.remove('hidden');
+      document.getElementById('histDetailEditControls').classList.add('hidden');
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+  }
+
+  function enableHistoryEdit() {
+      isHistoryEditMode = true;
+      const idContainer = document.getElementById('histDetailIdContainer');
+      idContainer.classList.remove('pointer-events-none'); 
+      document.getElementById('histDetailIdOverlay').classList.remove('hidden');
+      document.getElementById('histDetailViewControls').classList.add('hidden');
+      document.getElementById('histDetailEditControls').classList.remove('hidden');
+  }
+
+  function cancelHistoryEdit() {
+      openHistoryDetail(selectedHistoryIndex);
+  }
+
+  function saveHistoryEdit() {
+      showAlert('สำเร็จ', 'บันทึกข้อมูลเรียบร้อย');
+      openHistoryDetail(selectedHistoryIndex); 
+  }
+
+  function addHistoryIdImage() {
+      openCamera('history_idcard');
+  }
+
+  function closeHistoryDetail() {
+      document.getElementById('historyDetailModal').classList.add('hidden');
+      document.getElementById('historyDetailModal').classList.remove('flex');
+  }
+
+  function printHistoryDetail() {
+      if (selectedHistoryIndex === -1) return;
+      const item = historyData[selectedHistoryIndex];
+      const printWindow = window.open('', '', 'width=800,height=800');
+      const cleanEnDate = (item.entryDateDisplay === 'undefined') ? '-' : (item.entryDateDisplay || '-');
+      const cleanExDate = (item.exitDateDisplay === 'undefined') ? '-' : (item.exitDateDisplay || '-');
+      let imagesHtml = '';
+      if(item.slipImg) imagesHtml += `<div style="text-align:center; margin-top:20px; border:1px solid #eee; padding:10px; border-radius:8px;"><div style="font-size:14px; font-weight:bold; margin-bottom:5px; color:#555;">หลักฐานการโอนเงิน</div><img src="${item.slipImg}" style="max-width:100%; max-height:600px; object-fit:contain;"></div>`;
+      
+      printWindow.document.write(`<html><head><title>Print Receipt</title><link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet"><style>@page { size: A4; margin: 15mm; } body { font-family: 'Sarabun', sans-serif; padding: 20px; color: #333; line-height: 1.6; } .header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 15px; margin-bottom: 20px; } .title { font-size: 28px; font-weight: bold; margin: 0; letter-spacing: 1px; } .subtitle { font-size: 16px; color: #666; } .info-container { font-size: 16px; margin-bottom: 20px; } .info-row { display: flex; margin-bottom: 8px; } .label { font-weight: bold; width: 100px; flex-shrink: 0; } .value { flex-grow: 1; } .price-row { color: #FF3B30; font-weight: bold; font-size: 20px; margin-top: 10px; } .footer { font-size: 10px; color: #999; text-align: center; margin-top: 40px; } </style></head><body><div class="container"><div class="header"><h1 class="title">BANGKOK H<span style="color:#FF3B30">O</span>RIZON</h1><p class="subtitle">บันทึกรายการจอดรถ</p></div><div class="info-container"><div class="info-row"><span class="label">เลขห้อง:</span><span class="value">${item.roomNo}</span></div><div class="info-row"><span class="label">เลขบัตร:</span><span class="value">${item.cardId}</span></div><div class="info-row"><span class="label">เข้า:</span><span class="value">${cleanEnDate} ${item.entryTime}</span></div><div class="info-row"><span class="label">ออก:</span><span class="value">${cleanExDate} ${item.exitTime}</span></div><div class="info-row price-row"><span class="label" style="color:#FF3B30;">ยอดชำระ:</span><span class="value">${item.price} บาท</span></div></div>${imagesHtml}<div class="footer">พิมพ์เมื่อ: ${new Date().toLocaleString('th-TH')}</div></div></body></html>`);
+      printWindow.document.close();
+      setTimeout(() => { printWindow.focus(); printWindow.print(); printWindow.close(); }, 800);
+  }
+
+
+  // ==========================================
+  // --- NEW: QUICK SEARCH LOGIC ---
+  // ==========================================
+  function handleQuickSearch() {
+      const query = document.getElementById('quickSearchInput').value;
+      if(!query) return showAlert('แจ้งเตือน', 'กรุณากรอกทะเบียนหรือเลขห้อง');
+
+      toggleLoading(true);
+      google.script.run.withSuccessHandler(showQuickSearchResults).quickSearchVehicle(query);
+  }
+
+  function showQuickSearchResults(res) {
+      toggleLoading(false);
+      const modal = document.getElementById('quickSearchModal');
+      const content = document.getElementById('quickSearchResultContent');
+      
+      if (!res.found) {
+          showAlert('ไม่พบข้อมูล', 'ไม่พบรถหรือห้องนี้ในระบบ');
+          return;
+      }
+
+      let html = '';
+      res.results.forEach(item => {
+          const bgClass = item.type === 'member' ? 'bg-blue-50 border-blue-100' : 'bg-orange-50 border-orange-100';
+          
+          html += `
+            <div class="p-4 rounded-xl border ${bgClass} mb-3 relative">
+                <div class="absolute top-3 right-3 text-xs font-bold ${item.type === 'member' ? 'text-blue-400' : 'text-orange-400'}">
+                    ${item.source}
+                </div>
+                
+                <div class="flex items-start"> 
+                    <div class="w-full">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="font-bold text-gray-900 text-lg">${item.room}</span>
+                            <span class="bg-white px-2 py-0.5 rounded text-sm font-bold text-gray-700 shadow-sm border border-gray-100">${item.plate}</span>
+                        </div>
+                        <div class="text-sm text-gray-600">${item.name}</div>
+                        <div class="text-xs text-gray-400 mt-1">${item.info}</div>
+                        ${item.phone && item.phone !== '-' ?
+                        `<a href="tel:${item.phone}" class="inline-block mt-2 text-xs bg-white border border-gray-200 px-3 py-1 rounded-full text-green-600 font-bold"><i class="fas fa-phone-alt mr-1"></i> โทร</a>` : ''}
+                    </div>
+                </div>
+                ${item.note ?
+                `<div class="mt-2 text-xs text-gray-500 bg-white/50 p-1 rounded">${item.note}</div>` : ''}
+            </div>
+          `;
+      });
+
+      content.innerHTML = html;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+  }
+
+  function closeQuickSearchModal() {
+      document.getElementById('quickSearchModal').classList.add('hidden');
+      document.getElementById('quickSearchModal').classList.remove('flex');
+      document.getElementById('quickSearchInput').value = ''; 
+  }
+
+
+  // ==========================================
+  // --- LICENSE PLATE LOGIC ---
+  // ==========================================
+  function loadLicenseData() {
+      toggleLoading(true);
+      google.script.run.withSuccessHandler(res => {
+          toggleLoading(false);
+          licenseData = res; 
+          renderLicenseList();
+      }).getLicenseList();
+  }
+
+  function renderLicenseList() {
+      const data = licenseData || []; 
+      const container = document.getElementById('licenseListContainer');
+      const searchVal = document.getElementById('licenseSearchInput').value.trim().toLowerCase();
+      
+      let html = '';
+      const filtered = data.filter(item => {
+          const p = item.plate ? item.plate.toString().toLowerCase() : "";
+          const r = item.room ? item.room.toString().toLowerCase() : "";
+          const n = item.name ? item.name.toString().toLowerCase() : "";
+          return p.includes(searchVal) || r.includes(searchVal) || n.includes(searchVal);
+      });
+      if (filtered.length === 0) {
+          container.innerHTML = `<div class="text-center py-12 text-gray-300 flex flex-col items-center"><i class="fas fa-car-crash text-4xl mb-3"></i><span>ไม่มีข้อมูล</span></div>`;
+          return;
+      }
+
+      filtered.forEach(item => {
+          html += `
+            <div onclick="openLicenseDetail(${item.id})" class="bg-white p-4 rounded-xl border border-gray-100 shadow-sm mb-3 active:scale-98 transition cursor-pointer relative">
+                <div class="flex justify-between items-start gap-3">
+                    <div class="flex-grow">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="font-bold text-gray-800 text-lg">${item.room}</span>
+                            <span class="text-xs bg-gray-100 px-1.5 rounded text-gray-500 font-bold">${item.plate}</span>
+                        </div>
+                        <div class="text-xs text-gray-600 font-medium">${item.name}</div>
+                    </div>
+                </div>
+            </div>
+          `;
+      });
+      container.innerHTML = html;
+  }
+
+  function openLicenseDetail(id) {
+      const data = licenseData || [];
+      const item = data.find(i => i.id === id);
+      if(!item) return;
+      
+      currentRecord = item; 
+      licenseEditImg = null; 
+
+      document.getElementById('detailLicRoom').innerText = item.room;
+      document.getElementById('detailLicPlate').innerText = item.plate;
+      document.getElementById('detailLicName').innerText = item.name || '-';
+      
+      const phoneDisplay = item.phone ? `<a href="tel:${item.phone}" class="text-blue-600 underline">${item.phone}</a>` : '-';
+      document.getElementById('detailLicPhone').innerHTML = phoneDisplay;
+      
+      document.getElementById('detailLicNote').innerText = item.note || '-';
+      document.getElementById('detailLicRights').innerText = (item.rights || '1') + ' คัน';
+
+      document.getElementById('editLicRoom').value = item.room;
+      document.getElementById('editLicPlate').value = item.plate;
+      document.getElementById('editLicName').value = item.name || '';
+      document.getElementById('editLicPhone').value = item.phone || '';
+      document.getElementById('editLicNote').value = item.note || '';
+      document.getElementById('editLicRights').value = item.rights || '1';
+
+      const imgEl = document.getElementById('detailLicImg');
+      const placeholder = document.getElementById('detailLicImgPlaceholder');
+      const imgOverlay = document.getElementById('detailLicImgOverlay');
+      const imgContainer = document.getElementById('detailLicImgContainer');
+      
+      imgContainer.onclick = () => {
+          if (!document.getElementById('licDetailEditControls').classList.contains('hidden')) {
+              triggerFileUpload('license_update');
+          } else {
+              if(imgEl.src && !imgEl.classList.contains('hidden')) viewFullImage(imgEl.src);
+          }
+      };
+      if(item.img) {
+          imgEl.src = fixDriveLink(item.img);
+          imgEl.classList.remove('hidden');
+          placeholder.classList.add('hidden');
+      } else {
+          imgEl.classList.add('hidden');
+          placeholder.classList.remove('hidden');
+      }
+      
+      if(imgOverlay) imgOverlay.classList.add('hidden');
+      setLicenseEditMode(false);
+
+      document.getElementById('licenseDetailModal').classList.remove('hidden');
+      document.getElementById('licenseDetailModal').classList.add('flex');
+  }
+
+  function closeLicenseDetail() {
+      document.getElementById('licenseDetailModal').classList.add('hidden');
+      document.getElementById('licenseDetailModal').classList.remove('flex');
+  }
+
+  function enableLicenseEdit() {
+      requestAdminPin(() => {
+          setLicenseEditMode(true);
+      });
+  }
+  
+  function cancelLicenseEdit() {
+      setLicenseEditMode(false);
+      openLicenseDetail(currentRecord.id); 
+  }
+
+  function saveLicenseEdit() {
+      const id = currentRecord.id;
+      const room = document.getElementById('editLicRoom').value;
+      const plate = document.getElementById('editLicPlate').value;
+      const name = document.getElementById('editLicName').value;
+      const phone = document.getElementById('editLicPhone').value;
+      const note = document.getElementById('editLicNote').value;
+      const rights = document.getElementById('editLicRights').value;
+
+      if(!room || !plate) return showAlert('แจ้งเตือน', 'กรุณากรอกข้อมูลสำคัญ');
+
+      toggleLoading(true);
+      google.script.run.withSuccessHandler(res => {
+          toggleLoading(false);
+          if(res.success) {
+              currentRecord.room = room;
+              currentRecord.plate = plate;
+              currentRecord.name = name;
+              currentRecord.phone = phone;
+              currentRecord.note = note;
+              currentRecord.rights = rights;
+              if (licenseEditImg) currentRecord.img = licenseEditImg; 
+          
+              showAlert('สำเร็จ', 'บันทึกข้อมูลเรียบร้อย');
+              openLicenseDetail(id); 
+              loadLicenseData(); 
+          }
+      }).updateLicensePlate({ 
+          id, room, plate, name, phone, note, rights, 
+          img: licenseEditImg 
+      });
+  }
+
+  function deleteCurrentLicense() {
+      if(!currentRecord) return;
+      showConfirm("ยืนยันการลบ", "คุณต้องการลบรายการนี้?", () => {
+         toggleLoading(true);
+         google.script.run.withSuccessHandler(res => {
+             toggleLoading(false);
+             closeLicenseDetail();
+             if(res.success) loadLicenseData();
+         }).deleteLicensePlate(currentRecord.id);
+      });
+  }
+
+  function setLicenseEditMode(isEdit) {
+      const els = ['LicRoom', 'LicPlate', 'LicName', 'LicPhone', 'LicNote', 'LicRights'];
+      els.forEach(key => {
+          if(isEdit) {
+              document.getElementById('detail'+key).classList.add('hidden');
+              document.getElementById('edit'+key).classList.remove('hidden');
+              if(key === 'LicPhone') document.getElementById('detail'+key).parentElement.classList.add('hidden');
+          } else {
+              document.getElementById('detail'+key).classList.remove('hidden');
+              document.getElementById('edit'+key).classList.add('hidden');
+              if(key === 'LicPhone') document.getElementById('detail'+key).parentElement.classList.remove('hidden');
+          }
+      });
+      const imgOverlay = document.getElementById('detailLicImgOverlay');
+      
+      if(isEdit) {
+          document.getElementById('licDetailViewControls').classList.add('hidden');
+          document.getElementById('licDetailEditControls').classList.remove('hidden');
+          document.getElementById('licDeleteBtn').classList.remove('hidden'); 
+          if(imgOverlay) imgOverlay.classList.remove('hidden'); 
+      } else {
+          document.getElementById('licDetailViewControls').classList.remove('hidden');
+          document.getElementById('licDetailEditControls').classList.add('hidden');
+          document.getElementById('licDeleteBtn').classList.add('hidden'); 
+          if(imgOverlay) imgOverlay.classList.add('hidden'); 
+      }
+  }
+
+
+  // ==========================================
+  // --- OWNER LIST LOGIC ---
+  // ==========================================
+  function loadOwnerData() {
+      toggleLoading(true);
+      google.script.run.withSuccessHandler(res => {
+          toggleLoading(false);
+          ownerData = res;
+          renderOwnerList();
+      }).getOwnerList();
+  }
+
+  function renderOwnerList() {
+      const data = ownerData || [];
+      const container = document.getElementById('ownerListContainer');
+      const searchVal = document.getElementById('ownerSearchInput').value.trim().toLowerCase();
+      
+      let html = '';
+      const filtered = data.filter(item => {
+          const r = item.room ? item.room.toString().toLowerCase() : "";
+          const n = item.name ? item.name.toString().toLowerCase() : "";
+          return r.includes(searchVal) || n.includes(searchVal);
+      });
+      if (filtered.length === 0) {
+          container.innerHTML = `<div class="text-center py-12 text-gray-300 flex flex-col items-center"><i class="fas fa-user-slash text-4xl mb-3"></i><span>ไม่มีข้อมูล</span></div>`;
+          return;
+      }
+
+      filtered.forEach(item => {
+          html += `
+            <div onclick="openOwnerDetail(${item.id})" class="bg-white p-4 rounded-xl border border-gray-100 shadow-sm mb-3 active:scale-98 transition cursor-pointer">
+                <div class="flex justify-between items-center">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 font-bold text-xs">${item.room}</div>
+                        <div>
+                            <div class="font-bold text-gray-800">${item.name}</div>
+                            <div class="text-xs text-gray-500">${item.phone1 || '-'}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+          `;
+      });
+      container.innerHTML = html;
+  }
+
+  function openOwnerDetail(id) {
+      const data = ownerData || [];
+      const item = data.find(i => i.id === id);
+      if(!item) return;
+      
+      currentRecord = item;
+
+      document.getElementById('detailOwnerRoom').innerText = item.room;
+      document.getElementById('detailOwnerName').innerText = item.name;
+      document.getElementById('detailOwnerFloor').innerText = item.floor || '-';
+      document.getElementById('detailOwnerSize').innerText = item.size || '-';
+      
+      document.getElementById('detailOwnerPhone1').innerHTML = item.phone1 ? `<a href="tel:${item.phone1}" class="text-blue-600 underline">${item.phone1}</a>` : '-';
+      document.getElementById('detailOwnerPhone2').innerHTML = item.phone2 ? `<a href="tel:${item.phone2}" class="text-blue-600 underline">${item.phone2}</a>` : '-';
+      
+      document.getElementById('detailOwnerNote').innerText = item.note || '-';
+
+      document.getElementById('editOwnerRoom').value = item.room;
+      document.getElementById('editOwnerName').value = item.name;
+      document.getElementById('editOwnerFloor').value = item.floor || '';
+      document.getElementById('editOwnerSize').value = item.size || '';
+      document.getElementById('editOwnerPhone1').value = item.phone1 || '';
+      document.getElementById('editOwnerPhone2').value = item.phone2 || '';
+      document.getElementById('editOwnerNote').value = item.note || '';
+
+      setOwnerEditMode(false);
+
+      document.getElementById('ownerDetailModal').classList.remove('hidden');
+      document.getElementById('ownerDetailModal').classList.add('flex');
+  }
+
+  function closeOwnerDetail() {
+      document.getElementById('ownerDetailModal').classList.add('hidden');
+      document.getElementById('ownerDetailModal').classList.remove('flex');
+  }
+
+  function enableOwnerEdit() {
+      requestAdminPin(() => {
+          setOwnerEditMode(true);
+      });
+  }
+
+  function cancelOwnerEdit() {
+      setOwnerEditMode(false);
+      openOwnerDetail(currentRecord.id);
+  }
+
+  function saveOwnerEdit() {
+      const id = currentRecord.id;
+      const room = document.getElementById('editOwnerRoom').value;
+      const name = document.getElementById('editOwnerName').value;
+      const floor = document.getElementById('editOwnerFloor').value;
+      const size = document.getElementById('editOwnerSize').value;
+      const phone1 = document.getElementById('editOwnerPhone1').value;
+      const phone2 = document.getElementById('editOwnerPhone2').value;
+      const note = document.getElementById('editOwnerNote').value;
+
+      if(!room || !name) return showAlert('แจ้งเตือน', 'กรุณากรอกห้องและชื่อ');
+
+      toggleLoading(true);
+      google.script.run.withSuccessHandler(res => {
+          toggleLoading(false);
+          if(res.success) {
+              currentRecord.room = room;
+              currentRecord.name = name;
+              currentRecord.floor = floor;
+              currentRecord.size = size;
+              currentRecord.phone1 = phone1;
+              currentRecord.phone2 = phone2;
+              currentRecord.note = note;
+              
+              showAlert('สำเร็จ', 'บันทึกข้อมูลเรียบร้อย');
+              openOwnerDetail(id);
+              loadOwnerData();
+          }
+      }).updateOwner({ id, room, name, floor, size, phone1, phone2, note });
+  }
+
+  function deleteCurrentOwner() {
+      if(!currentRecord) return;
+      showConfirm("ยืนยันการลบ", "คุณต้องการลบรายการนี้?", () => {
+         toggleLoading(true);
+         google.script.run.withSuccessHandler(res => {
+             toggleLoading(false);
+             closeOwnerDetail();
+             if(res.success) loadOwnerData();
+         }).deleteOwner(currentRecord.id);
+      });
+  }
+
+  function setOwnerEditMode(isEdit) {
+      const els = ['OwnerRoom', 'OwnerName', 'OwnerFloor', 'OwnerSize', 'OwnerPhone1', 'OwnerPhone2', 'OwnerNote'];
+      els.forEach(key => {
+          if(isEdit) {
+              document.getElementById('detail'+key).classList.add('hidden');
+              document.getElementById('edit'+key).classList.remove('hidden');
+              if(key === 'OwnerPhone1') document.getElementById('detail'+key).parentElement.classList.add('hidden');
+              if(key === 'OwnerPhone2') document.getElementById('detail'+key).parentElement.classList.add('hidden');
+          } else {
+              document.getElementById('detail'+key).classList.remove('hidden');
+              document.getElementById('edit'+key).classList.add('hidden');
+              if(key === 'OwnerPhone1') document.getElementById('detail'+key).parentElement.classList.remove('hidden');
+              if(key === 'OwnerPhone2') document.getElementById('detail'+key).parentElement.classList.remove('hidden');
+          }
+      });
+      if(isEdit) {
+          document.getElementById('ownerDetailViewControls').classList.add('hidden');
+          document.getElementById('ownerDetailEditControls').classList.remove('hidden');
+          document.getElementById('ownerDeleteBtn').classList.remove('hidden');
+      } else {
+          document.getElementById('ownerDetailViewControls').classList.remove('hidden');
+          document.getElementById('ownerDetailEditControls').classList.add('hidden');
+          document.getElementById('ownerDeleteBtn').classList.add('hidden');
+      }
+  }
+
+  function openAddOwnerModal() {
+      requestAdminPin(() => {
+          document.getElementById('addOwnerRoom').value = "";
+          document.getElementById('addOwnerName').value = "";
+          document.getElementById('addOwnerFloor').value = "";
+          document.getElementById('addOwnerSize').value = "";
+          document.getElementById('addOwnerPhone1').value = "";
+          document.getElementById('addOwnerPhone2').value = "";
+          document.getElementById('addOwnerNote').value = "";
+          
+          document.getElementById('addOwnerModal').classList.remove('hidden');
+          document.getElementById('addOwnerModal').classList.add('flex');
+      });
+  }
+
+  function closeAddOwnerModal() {
+      document.getElementById('addOwnerModal').classList.add('hidden');
+      document.getElementById('addOwnerModal').classList.remove('flex');
+  }
+
+  function submitOwnerAdd() {
+      const room = document.getElementById('addOwnerRoom').value;
+      const name = document.getElementById('addOwnerName').value;
+      const floor = document.getElementById('addOwnerFloor').value;
+      const size = document.getElementById('addOwnerSize').value;
+      const phone1 = document.getElementById('addOwnerPhone1').value;
+      const phone2 = document.getElementById('addOwnerPhone2').value;
+      const note = document.getElementById('addOwnerNote').value;
+
+      if(!room || !name) return showAlert('แจ้งเตือน', 'กรุณากรอกห้องและชื่อ');
+
+      toggleLoading(true);
+      google.script.run.withSuccessHandler(res => {
+          toggleLoading(false);
+          closeAddOwnerModal();
+          if(res.success) {
+              showAlert('สำเร็จ', 'เพิ่มรายชื่อเรียบร้อย');
+              loadOwnerData();
+          }
+      }).addOwner({ room, name, floor, size, phone1, phone2, note });
+  }
+
+
+  // ==========================================
+  // --- TEMP PARKING LOGIC ---
+  // ==========================================
+  function loadTempData() {
+      toggleLoading(true);
+      google.script.run.withSuccessHandler(res => {
+          toggleLoading(false);
+          tempActiveData = res.active || [];
+          tempHistoryData = res.history || [];
+          renderTempList();
+      }).getAllTempData();
+  }
+
+  function switchTempTab(tab) {
+      currentTempTab = tab;
+      const activeClass = "flex-1 py-3 text-center text-sm font-bold text-ios-red border-b-4 border-ios-red bg-white transition cursor-pointer";
+      const inactiveClass = "flex-1 py-3 text-center text-sm font-medium text-gray-400 border-b border-gray-100 hover:text-gray-600 bg-white transition cursor-pointer";
+      document.getElementById('tabTempActive').className = tab === 'active' ? activeClass : inactiveClass;
+      document.getElementById('tabTempHistory').className = tab === 'history' ? activeClass : inactiveClass;
+      
+      renderTempList();
+  }
+
+  function renderTempList() {
+      const searchVal = document.getElementById('tempSearchInput').value.trim().toLowerCase();
+      let targetData;
+      if (searchVal) {
+          targetData = [...tempActiveData, ...tempHistoryData];
+      } else {
+          targetData = currentTempTab === 'active' ? tempActiveData : tempHistoryData;
+      }
+
+      const container = document.getElementById('tempListContainer');
+      let html = '';
+      const filtered = targetData.filter(item => {
+          const r = item.room ? item.room.toString().toLowerCase() : "";
+          const p = item.plate ? item.plate.toString().toLowerCase() : "";
+          return r.includes(searchVal) || p.includes(searchVal);
+      });
+      if (filtered.length === 0) {
+          container.innerHTML = `<div class="text-center py-12 text-gray-300 flex flex-col items-center"><i class="fas fa-inbox text-4xl mb-3"></i><span>ไม่มีรายการ</span></div>`;
+          return;
+      }
+
+      filtered.forEach(item => {
+          let statusBadge = '';
+          
+          if (item.status === 'Waiting') {
+              statusBadge = '<span class="bg-orange-100 text-orange-600 px-2 py-0.5 rounded text-[10px] font-bold">รอเข้า</span>';
+          } else if (item.status === 'Parked') {
+              statusBadge = '<span class="bg-blue-100 text-blue-600 px-2 py-0.5 rounded text-[10px] font-bold">จอดอยู่</span>';
+          } else if (item.status === 'Expired') {
+              statusBadge = '<span class="bg-gray-100 text-gray-500 px-2 py-0.5 rounded text-[10px] font-bold">หมดเวลา</span>';
+          } else if (item.status === 'Cancelled') {
+              statusBadge = '<span class="bg-red-50 text-red-500 px-2 py-0.5 rounded text-[10px] font-bold">ยกเลิก</span>';
+          } else {
+              statusBadge = '<span class="bg-gray-100 text-gray-500 px-2 py-0.5 rounded text-[10px] font-bold">จบงาน</span>';
+          }
+
+          html += `
+            <div onclick="openTempDetail(${item.rowIndex})" class="bg-white p-4 rounded-xl border border-gray-100 shadow-sm mb-3 active:scale-98 transition cursor-pointer">
+                <div class="flex justify-between items-start mb-2">
+                    <div>
+                         <div class="flex items-center gap-2 mb-1">
+                            <span class="font-bold text-gray-800 text-lg">${item.room}</span>
+                            <span class="text-xs bg-gray-100 px-1.5 rounded text-gray-500">${item.plate}</span>
+                         </div>
+                        <div class="text-xs text-gray-500 space-y-0.5">
+                            <div><i class="far fa-calendar-check text-green-500 w-4"></i> ${item.startTimeDisplay}</div>
+                            <div><i class="far fa-calendar-times text-red-400 w-4"></i> ${item.endTimeDisplay}</div>
+                        </div>
+                    </div>
+                    <div class="text-right flex flex-col items-end gap-2">
+                         ${statusBadge}
+                    </div>
+                </div>
+            </div>
+          `;
+      });
+      container.innerHTML = html;
+  }
+
+  function openTempDetail(rowIndex) {
+      const item = [...tempActiveData, ...tempHistoryData].find(i => i.rowIndex === rowIndex);
+      if (!item) return;
+
+      currentRecord = item;
+      isTempEditMode = false; 
+
+      document.getElementById('tempDetailModal').classList.remove('hidden');
+      document.getElementById('tempDetailModal').classList.add('flex');
+      
+      document.getElementById('viewTempRoom').innerText = item.room;
+      document.getElementById('viewTempPlate').innerText = item.plate;
+      
+      document.getElementById('editTempRoom').value = item.room;
+      document.getElementById('editTempPlate').value = item.plate;
+
+      document.getElementById('detailTempStart').innerText = item.startTimeDisplay;
+      document.getElementById('detailTempEnd').innerText = item.endTimeDisplay;
+      document.getElementById('detailTempStatus').innerText = item.status;
+
+      const imgEl = document.getElementById('detailTempImg');
+      const placeholder = document.getElementById('detailTempImgPlaceholder');
+      const container = document.getElementById('detailTempImgContainer');
+      
+      document.getElementById('detailTempImgOverlay').classList.add('hidden');
+      
+      if (item.plateImg) {
+          imgEl.src = fixDriveLink(item.plateImg);
+          imgEl.classList.remove('hidden');
+          placeholder.classList.add('hidden');
+      } else {
+          imgEl.classList.add('hidden');
+          placeholder.classList.remove('hidden');
+      }
+
+      document.getElementById('tempDetailViewControls').classList.remove('hidden');
+      document.getElementById('tempDetailEditControls').classList.add('hidden');
+      
+      document.getElementById('viewTempRoom').classList.remove('hidden');
+      document.getElementById('editTempRoom').classList.add('hidden');
+      document.getElementById('viewTempPlate').classList.remove('hidden');
+      document.getElementById('editTempPlate').classList.add('hidden');
+      
+      document.getElementById('tempDetailDeleteBtn').classList.remove('hidden');
+  }
+
+  function enableTempEdit() {
+      requestAdminPin(() => { 
+          isTempEditMode = true;
+          
+          document.getElementById('viewTempRoom').classList.add('hidden');
+          document.getElementById('editTempRoom').classList.remove('hidden');
+          document.getElementById('viewTempPlate').classList.add('hidden');
+          document.getElementById('editTempPlate').classList.remove('hidden');
+          
+          document.getElementById('detailTempImgOverlay').classList.remove('hidden');
+
+          document.getElementById('tempDetailViewControls').classList.add('hidden');
+          document.getElementById('tempDetailEditControls').classList.remove('hidden');
+          document.getElementById('tempDetailEditBtn').classList.add('hidden');
+      });
+  }
+
+  function cancelTempEdit() {
+      openTempDetail(currentRecord.rowIndex);
+  }
+
+  function saveTempEdit() {
+      const newRoom = document.getElementById('editTempRoom').value;
+      const newPlate = document.getElementById('editTempPlate').value;
+      toggleLoading(true);
+      google.script.run.withSuccessHandler(res => {
+          toggleLoading(false);
+          if(res.success) {
+               currentRecord.room = newRoom;
+               currentRecord.plate = newPlate;
+               openTempDetail(currentRecord.rowIndex);
+               loadTempData(); 
+               showAlert('สำเร็จ', 'บันทึกข้อมูลเรียบร้อย');
+          } else {
+              showAlert('ผิดพลาด', 'บันทึกไม่สำเร็จ');
+          }
+      }).updateTempEntry({
+          rowIndex: currentRecord.rowIndex,
+          room: newRoom,
+          plate: newPlate
+      });
+  }
+
+  function closeTempDetail() {
+      document.getElementById('tempDetailModal').classList.add('hidden');
+      document.getElementById('tempDetailModal').classList.remove('flex');
+  }
+
+  function deleteCurrentTemp() {
+      if (!currentRecord) return;
+      requestAdminPin(() => {
+          showConfirm("ยืนยันการลบ", "คุณต้องการยกเลิกรายการนี้?", () => {
+              toggleLoading(true);
+              google.script.run.withSuccessHandler(res => {
+                  toggleLoading(false);
+                  closeTempDetail();
+                  if(res.success) loadTempData(); 
+              }).deleteTempEntry(currentRecord.rowIndex);
+          });
+      });
+  }
+
+  function deleteTempItem(rowIndex) {
+      requestAdminPin(() => {
+          showConfirm("ยืนยันการลบ", "คุณต้องการยกเลิกรายการนี้?", () => {
+              toggleLoading(true);
+              google.script.run.withSuccessHandler(res => {
+                  toggleLoading(false);
+                  if(res.success) loadTempData(); 
+              }).deleteTempEntry(rowIndex);
+          });
+      });
+  }
+
+
+  // ==========================================
+  // --- FULL IMAGE & FILE UPLOAD LOGIC ---
+  // ==========================================
+  function handleTempImgClick() {
+      if (isTempEditMode) {
+          addTempImageLater();
+      } else {
+          const img = document.getElementById('detailTempImg');
+          if (img.src && !img.classList.contains('hidden')) {
+              viewFullImage(img.src);
+          }
+      }
+  }
+
+  function handleHistoryImgClick(type) {
+      if (isHistoryEditMode) {
+          openCamera('history_' + type);
+      } else {
+          let imgId = '';
+          if(type === 'plate') imgId = 'histDetailPlateImg';
+          else if(type === 'slip') imgId = 'histDetailSlipImg';
+          else if(type === 'idcard') imgId = 'histDetailIdImg';
+          const img = document.getElementById(imgId);
+          if (img && img.src && !img.classList.contains('hidden')) {
+              viewFullImage(img.src);
+          }
+      }
+  }
+
+  function viewFullImage(src) {
+      const modal = document.getElementById('fullImageModal');
+      const preview = document.getElementById('fullImagePreview');
+      preview.src = src;
+      modal.classList.remove('hidden');
+  }
+
+  function closeFullImage() {
+      document.getElementById('fullImageModal').classList.add('hidden');
+  }
+  
+  function triggerFileUpload(type) {
+      targetPhotoType = type;
+      document.getElementById('fileInput').click();
+  }
+
+  function handleFileSelect(input) {
+      if (input.files && input.files[0]) {
+          const file = input.files[0];
+          const reader = new FileReader();
+          
+          toggleLoading(true); 
+          
+          reader.onload = function(e) {
+              setTimeout(() => {
+                  toggleLoading(false);
+                  savePhoto(e.target.result); 
+              }, 500);
+          }
+          
+          reader.readAsDataURL(file);
+      }
+      input.value = '';
+  }
+
+  function addTempImageLater() {
+      triggerFileUpload('temp_update');
+  }
+
+  function generateTimeOptions(selectedHour) {
+      let options = '';
+      for (let i = 0; i < 24; i++) {
+          const hourStr = i.toString().padStart(2, '0');
+          const isSelected = (hourStr === selectedHour) ? 'selected' : '';
+          options += `<option value="${hourStr}" ${isSelected}>${hourStr}:00</option>`;
+      }
+      return options;
+  }
+
+  function openAddLicenseModal() {
+      requestAdminPin(() => {  
+          document.getElementById('licPlate').value = "";
+          document.getElementById('licRoom').value = "";
+          document.getElementById('licName').value = "";
+          document.getElementById('licPhone').value = "";
+          document.getElementById('licNote').value = ""; 
+          document.getElementById('licParkingRights').value = ""; 
+
+          licenseAddImg = null;
+          document.getElementById('licImgPreview').classList.add('hidden');
+          document.getElementById('licImgPlaceholder').classList.remove('hidden');
+
+          document.getElementById('addLicenseModal').classList.remove('hidden');
+          document.getElementById('addLicenseModal').classList.add('flex');
+      }); 
+  }
+  
+  function closeAddLicenseModal() {
+      document.getElementById('addLicenseModal').classList.add('hidden');
+      document.getElementById('addLicenseModal').classList.remove('flex');
+  }
+  
+  function closeAddTempModal() {
+      document.getElementById('addTempModal').classList.add('hidden');
+      document.getElementById('addTempModal').classList.remove('flex');
+  }
+  
+  function captureTempAddImage() {
+      triggerFileUpload('temp_add');
+  }
+
+  function submitTempAdd() {
+      const room = document.getElementById('tempRoom').value;
+      const plate = document.getElementById('tempPlate').value;
+      const startDate = document.getElementById('tempStartDate').value;
+      const startHour = document.getElementById('tempStartHour').value;
+      const endDate = document.getElementById('tempEndDate').value;
+      const endHour = document.getElementById('tempEndHour').value;
+      if(!room || !plate || !startDate || !endDate) return showAlert('แจ้งเตือน', 'กรุณากรอกข้อมูลให้ครบ', 'error');
+      const data = { 
+          room, plate, startDate, startHour, endDate, endHour,
+          plateImg: tempAddPlateImg 
+      };
+      toggleLoading(true);
+      google.script.run.withSuccessHandler(res => {
+          toggleLoading(false);
+          closeAddTempModal();
+          if(res.success) {
+              showAlert('สำเร็จ', 'เพิ่มข้อมูลเรียบร้อย');
+              document.getElementById('tempRoom').value = "";
+              document.getElementById('tempPlate').value = "";
+              tempAddPlateImg = null;
+              loadTempData(); 
+          } else {
+              showAlert('ผิดพลาด', 'ไม่สามารถบันทึกได้', 'error');
+          }
+      }).addManualTempEntry(data);
+  }
+  
+  function savePhoto(base64) {
+      if (targetPhotoType === 'plate') {
+          currentPlateImg = base64;
+          document.getElementById('platePreview').src = base64;
+          document.getElementById('platePreview').classList.remove('hidden');
+          document.getElementById('platePlaceholder').classList.add('hidden');
+          document.getElementById('plateImageContainer').classList.remove('h-32');
+          document.getElementById('plateImageContainer').classList.add('aspect-square');
+
+      } else if (targetPhotoType === 'slip') {
+          currentSlipImg = base64;
+          document.getElementById('slipPreview').src = base64;
+          document.getElementById('slipPreview').classList.remove('hidden');
+          document.getElementById('slipPlaceholder').classList.add('hidden');
+          document.getElementById('slipImageContainer').classList.remove('h-32');
+          document.getElementById('slipImageContainer').classList.add('aspect-square');
+
+      } else if (targetPhotoType === 'temp_add') {
+          tempAddPlateImg = base64;
+          const img = document.getElementById('addTempImgPreview');
+          img.src = base64;
+          img.classList.remove('hidden');
+          document.getElementById('addTempImgPlaceholder').classList.add('hidden');
+
+      } else if (targetPhotoType === 'temp_update') {
+          toggleLoading(true);
+          google.script.run.withSuccessHandler(res => {
+              toggleLoading(false);
+              if (res.success) {
+                  const imgEl = document.getElementById('detailTempImg');
+                  const placeholder = document.getElementById('detailTempImgPlaceholder');
+                  imgEl.src = res.url;
+                  imgEl.classList.remove('hidden');
+                  placeholder.classList.add('hidden');
+                  loadTempData(); 
+                  showAlert('สำเร็จ', 'อัปเดตรูปเรียบร้อย');
+              } else {
+                  showAlert('ผิดพลาด', res.message || 'บันทึกไม่สำเร็จ');
+              }
+          }).updateTempImage({ rowIndex: currentRecord.rowIndex, image: base64, room: currentRecord.room, type: 'plate' });
+      } else if (targetPhotoType === 'history_idcard') {
+          toggleLoading(true);
+          google.script.run
+            .withSuccessHandler(res => {
+                toggleLoading(false);
+                if (res.success) {
+                    const imgEl = document.getElementById('histDetailIdImg');
+                    const placeholder = document.getElementById('histDetailIdPlaceholder');
+                    imgEl.src = res.url;
+                    imgEl.classList.remove('hidden');
+                    placeholder.classList.add('hidden');
+                    if(currentRecord) currentRecord.idCardImg = res.url;
+                    showAlert('สำเร็จ', 'อัปโหลดรูปบัตรเรียบร้อย');
+                } else {
+                    showAlert('ผิดพลาด', res.message || 'บันทึกรูปไม่สำเร็จ');
+                }
+            })
+            .withFailureHandler(err => {
+                toggleLoading(false);
+                console.error(err);
+                showAlert('ผิดพลาด', 'เกิดข้อผิดพลาดในการส่งข้อมูล');
+            })
+            .saveRecordImage({ 
+                sheetName: currentRecord.sheetName || 'Visitor_Log', 
+                rowIndex: currentRecord.rowIndex, 
+                cardId: currentRecord.cardId, 
+                imageType: 'idcard', 
+                base64: base64 
+            });
+      } else if (targetPhotoType === 'license_add') {
+          licenseAddImg = base64;
+          const img = document.getElementById('licImgPreview');
+          img.src = base64;
+          img.classList.remove('hidden');
+          document.getElementById('licImgPlaceholder').classList.add('hidden');
+      } else if (targetPhotoType === 'license_update') {
+          licenseEditImg = base64;
+          const img = document.getElementById('detailLicImg');
+          const placeholder = document.getElementById('detailLicImgPlaceholder');
+          img.src = base64;
+          img.classList.remove('hidden');
+          placeholder.classList.add('hidden');
+      }
+  }
+
+
+  // ==========================================
+  // --- CAMERA LOGIC ---
+  // ==========================================
+  function closeCamera() {
+      const mockView = document.getElementById('mockCameraView');
+      if(mockView) mockView.classList.add('hidden');
+      const video = document.getElementById('cameraVideo');
+      video.classList.remove('hidden');
+      if (cameraStream) { cameraStream.getTracks().forEach(track => track.stop()); cameraStream = null;
+      }
+      video.srcObject = null;
+      document.getElementById('cameraModal').classList.add('hidden');
+      document.getElementById('cameraModal').classList.remove('flex');
+  }
+
+  function openCamera(type) {
+    targetPhotoType = type;
+    if(type === 'plate' || type === 'slip' || type.startsWith('history_')) {
+        document.getElementById('cameraModal').classList.remove('hidden');
+        document.getElementById('cameraModal').classList.add('flex');
+        const video = document.getElementById('cameraVideo');
+        if(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
+            .then(stream => { cameraStream = stream; video.srcObject = stream; video.play(); video.classList.remove('hidden'); })
+            .catch(err => { console.log("Camera fail", err); useMockCamera(); });
+        } else { useMockCamera(); }
+    } else {
+        triggerFileUpload(type);
+    }
+  }
+
+  function useMockCamera() {
+      const video = document.getElementById('cameraVideo');
+      video.srcObject = null;
+      video.classList.add('hidden');
+      let mockView = document.getElementById('mockCameraView');
+      if (!mockView) {
+          mockView = document.createElement('div');
+          mockView.id = 'mockCameraView';
+          mockView.className = 'absolute inset-0 flex items-center justify-center text-white text-opacity-50';
+          mockView.innerText = '[ จำลองกล้องถ่ายรูป ]';
+          video.parentElement.appendChild(mockView);
+      }
+      mockView.classList.remove('hidden');
+  }
+
+  function takePhoto() {
+      const video = document.getElementById('cameraVideo');
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+
+      const MAX_WIDTH = 800;
+      const MAX_HEIGHT = 800;
+      let width = 640;
+      let height = 480;
+
+      if (cameraStream && video.readyState >= 2) {
+          width = video.videoWidth;
+          height = video.videoHeight;
+          
+          if (width > height) {
+              if (width > MAX_WIDTH) {
+                  height *= MAX_WIDTH / width;
+                  width = MAX_WIDTH;
+              }
+          } else {
+              if (height > MAX_HEIGHT) {
+                  width *= MAX_HEIGHT / height;
+                  height = MAX_HEIGHT;
+              }
+          }
+          
+          canvas.width = width;
+          canvas.height = height;
+          ctx.drawImage(video, 0, 0, width, height);
+      } else {
+          canvas.width = 640;
+          canvas.height = 480;
+          ctx.fillStyle = "#e5e7eb"; ctx.fillRect(0,0,640,480);
+          ctx.fillStyle = "#9ca3af"; ctx.font="40px Sarabun"; ctx.textAlign="center"; 
+          let label = "รูปภาพ";
+          if(targetPhotoType === 'plate') label = "ทะเบียนรถ";
+          else if(targetPhotoType === 'slip') label = "สลิปโอนเงิน";
+          else if(targetPhotoType === 'history_idcard') label = "บัตรประชาชน";
+          ctx.fillText(label, 320, 240); ctx.font="20px Sarabun"; ctx.fillText("(จำลองภาพ)", 320, 280);
+      }
+      
+      const base64 = canvas.toDataURL('image/jpeg', 0.7);
+      savePhoto(base64);
+      closeCamera();
+  }
+
+
+  // ==========================================
+  // --- QR SCANNER LOGIC ---
+  // ==========================================
+  function startQrScanner() {
+      document.getElementById('qrModal').classList.remove('hidden');
+      document.getElementById('qrModal').classList.add('flex');
+      if(html5QrCode && html5QrCode.isScanning) return;
+      html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 250, height: 250 } }, 
+          (decodedText) => { stopQrScanner(); document.getElementById('visitorCardId').value = decodedText; handleVisitorAction(); },
+          (errorMessage) => { }
+      ).catch(err => { console.log("Error scanner", err); closeQrModal(); document.getElementById('visitorCardId').value = "001"; handleVisitorAction(); });
+  }
+
+  function stopQrScanner() {
+    if (html5QrCode) {
+        html5QrCode.stop().then(() => { html5QrCode.clear(); closeQrModal(); }).catch(err => { try { html5QrCode.clear(); } catch(e) {} closeQrModal(); });
+    } else { closeQrModal(); }
+  }
+
+  function closeQrModal() {
+      document.getElementById('qrModal').classList.add('hidden');
+      document.getElementById('qrModal').classList.remove('flex');
+  }
+  
+  function addLicenseImage() {
+      triggerFileUpload('license_add');
+  }
+  
+  function openAddTempModal() {
+      requestAdminPin(() => {
+          const now = new Date();
+          const offset = now.getTimezoneOffset() * 60000;
+          const localISOTime = (new Date(now - offset)).toISOString().slice(0, 10);
+          
+          document.getElementById('tempStartDate').value = localISOTime;
+          document.getElementById('tempEndDate').value = localISOTime;
+          document.getElementById('tempRoom').value = "";
+          document.getElementById('tempPlate').value = "";
+          
+          tempAddPlateImg = null;
+          document.getElementById('addTempImgPreview').classList.add('hidden');
+          document.getElementById('addTempImgPlaceholder').classList.remove('hidden');
+
+          document.getElementById('tempStartHour').innerHTML = generateTimeOptions("09");
+          document.getElementById('tempEndHour').innerHTML = generateTimeOptions("18");
+          document.getElementById('addTempModal').classList.remove('hidden');
+          document.getElementById('addTempModal').classList.add('flex');
+      });
+  }
+
+  function submitLicenseAdd() {
+      const plate = document.getElementById('licPlate').value;
+      const room = document.getElementById('licRoom').value;
+      const name = document.getElementById('licName').value;
+      const phone = document.getElementById('licPhone').value;
+      const note = document.getElementById('licNote').value;
+      const rights = document.getElementById('licParkingRights').value;
+
+      if(!plate || !room) return showAlert('แจ้งเตือน', 'กรุณากรอกทะเบียนและเลขห้อง', 'error');
+
+      toggleLoading(true);
+      google.script.run.withSuccessHandler(res => {
+          toggleLoading(false);
+          closeAddLicenseModal();
+          if(res.success) {
+              showAlert('สำเร็จ', res.message);
+              loadLicenseData();
+          }
+      }).addLicensePlate({
+          plate, room, name, phone, note, rights,
+          plateImg: licenseAddImg
+      });
+  }
+
+
+  // ==========================================
+  // --- ACCOUNTING / AI MODE LOGIC ---
+  // ==========================================
+  
+  let currentAccData = null;
+
+  function goToAiAccounting() {
+      document.getElementById('aiMenuSubPage').classList.add('hidden');
+      document.getElementById('aiAccountingSubPage').classList.remove('hidden');
+      
+      const today = new Date();
+      const offset = today.getTimezoneOffset() * 60000;
+      const localISOTime = (new Date(today - offset)).toISOString().slice(0, 10);
+      
+      const sDate = document.getElementById('accStartDate');
+      const eDate = document.getElementById('accEndDate');
+      if(sDate && !sDate.value) sDate.value = localISOTime;
+      if(eDate && !eDate.value) eDate.value = localISOTime;
+  }
+
+  function backFromAiAccounting() {
+      document.getElementById('aiAccountingSubPage').classList.add('hidden');
+      document.getElementById('aiMenuSubPage').classList.remove('hidden');
+      document.getElementById('accResultArea').classList.add('hidden');
+  }
+
+  function handleCheckAccounting() {
+      const start = document.getElementById('accStartDate').value;
+      const end = document.getElementById('accEndDate').value;
+
+      if(!start || !end) return showAlert('แจ้งเตือน', 'กรุณาเลือกช่วงวันที่ให้ครบถ้วน');
+
+      toggleLoading(true);
+      google.script.run.withSuccessHandler(res => {
+          toggleLoading(false);
+          if(res.success) {
+              currentAccData = res; 
+              renderAccountingResult(res);
+          } else {
+              showAlert('ผิดพลาด', res.message);
+          }
+      }).getAccountingReport(start, end);
+  }
+
+  function renderAccountingResult(data) {
+      const area = document.getElementById('accResultArea');
+      const list = document.getElementById('accListContainer');
+      
+      document.getElementById('accTotalCars').innerText = data.summary.totalCars;
+      document.getElementById('accTotalPrice').innerText = data.summary.totalPrice.toLocaleString();
+
+      let html = '';
+      if(data.details.length === 0) {
+          html = `<div class="text-center py-8 text-gray-300">ไม่มีข้อมูลในช่วงเวลานี้</div>`;
+      } else {
+          data.details.forEach(item => {
+              html += `
+                <div class="flex items-center text-xs border-b border-gray-50 pb-2 last:border-0">
+                    <div class="w-1/3 truncate">
+                        <div class="font-bold text-gray-800">${item.roomNo}</div>
+                        <div class="text-[10px] text-gray-500">บัตร ${item.cardId}</div>
+                    </div>
+                    <div class="w-1/3 text-center text-gray-600">
+                        ${item.exitTime.split(' ')[0]}<br>${item.exitTime.split(' ')[1]}
+                    </div>
+                    <div class="w-1/3 text-right font-bold text-gray-800">${item.price}</div>
+                 </div>
+              `;
+          });
+      }
+
+      list.innerHTML = html;
+      area.classList.remove('hidden');
+  }
+
+  function printAccountingReport() {
+      if (!currentAccData || !currentAccData.summary) return;
+      const summary = currentAccData.summary;
+      const details = currentAccData.details;
+      
+      const printWindow = window.open('', '', 'width=900,height=800');
+      
+      let rowsHtml = '';
+      details.forEach((item, index) => {
+           rowsHtml += `
+            <tr>
+                <td style="text-align:center;">${index + 1}</td>
+                <td>${item.roomNo} (บัตร ${item.cardId})</td>
+                <td style="text-align:center;">${item.entryTime}</td>
+                <td style="text-align:center;">${item.exitTime}</td>
+                <td style="text-align:right;">${item.price}</td>
+            </tr>
+           `;
+      });
+      const printContent = `
+        <html>
+        <head>
+            <title>รายงานสรุปรายรับ</title>
+            <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+            <style>
+                body { font-family: 'Sarabun', sans-serif; padding: 20px; color: #333; }
+                .header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #333; padding-bottom: 10px; }
+                h1 { margin: 0; font-size: 24px; }
+                .meta { font-size: 14px; color: #555; margin-top: 5px; }
+                .summary-line { font-size: 16px; margin-bottom: 5px; }
+                .summary-line strong { font-weight: bold; color: #000; }
+                table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 20px; }
+                th { background: #eee; padding: 8px; border: 1px solid #ddd; }
+                td { padding: 8px; border: 1px solid #ddd; }
+                .grand-total { 
+                    margin-top: 20px; text-align: right; 
+                    font-size: 18px; font-weight: bold; 
+                    background-color: #f9f9f9; padding: 10px;
+                    border: 1px solid #ddd;
+                    page-break-inside: avoid;
+                }
+                .footer { margin-top: 30px; text-align: right; font-size: 10px; color: #999; }
+                @media print { .no-print { display: none; } }
+            </style>
+        </head>
+        <body>
+            <div class="header">
+                <h1>รายงานสรุปรายรับค่าจอดรถ</h1>
+                <div class="meta">ประจำวันที่: ${summary.startDate} ถึง ${summary.endDate}</div>
+            </div>
+
+            <div class="summary-line">
+                จำนวนรถทั้งหมด: <strong>${summary.totalCars}</strong> คัน &nbsp;&nbsp;|&nbsp;&nbsp;
+                รายรับรวม: <strong>${summary.totalPrice.toLocaleString()}</strong> บาท
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th width="5%">#</th>
+                        <th width="30%">ห้อง / เลขบัตร</th>
+                        <th width="20%">เวลาเข้า</th>
+                        <th width="20%">เวลาออก</th>
+                        <th width="25%">ค่าบริการ (บาท)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${rowsHtml}
+                </tbody>
+            </table>
+
+            <div class="grand-total">
+                รวมทั้งสิ้น &nbsp;&nbsp;
+                ${summary.totalPrice.toLocaleString()} บาท
+            </div>
+
+            <div class="footer">พิมพ์เมื่อ: ${new Date().toLocaleString('th-TH')}</div>
+        </body>
+        </html>
+      `;
+      printWindow.document.write(printContent);
+      printWindow.document.close();
+      setTimeout(() => {
+          printWindow.focus();
+          printWindow.print();
+      }, 500);
+  }
+</script>
